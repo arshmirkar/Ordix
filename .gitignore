@@ -1,0 +1,40 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Portable USB runtime & dev tools
+coder/
+start_dev.bat
+
+# Local models & HF cache
+models/*
+!models/.gitkeep
+
+# External llama.cpp binaries & leftover tools/models
+tools/llama-cuda/
+tools/llama-vulkan/
+tools/models/
+*.exe
+*.dll
+
+# Personal brains
+brains/college.md
+
+# Runtime data, chats, layouts, logs & generated outputs
+chats/
+outputs/
+layouts/*
+!layouts/.gitkeep
+llama_server.log
+ordix_crash.log
+ordix_pipeline.json
+ordix_settings.json
+*.part
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
