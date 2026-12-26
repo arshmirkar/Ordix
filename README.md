@@ -19,6 +19,3 @@ ORDIX turns local llama.cpp, Ollama, and OpenAI-compatible models into a visual 
 3. Place `llama-server.exe` in `tools/llama-cuda/` or `tools/llama-vulkan/` (see `tools/README.md`).
 4. Launch: `python run_ordix.py` (or double-click `run_ordix.bat`).
 
-## Open-Core Roadmap
-- **v1.1 (Free / GitHub):** Deterministic Logic Nodes (`Gate`, `Filter`, `Merge`), Specialized Looping, and `context/*.md`.
-- **ORDIX Pro (Bundled App):** Supra Cluster multi-PC pipelines, Small Ledger AI, mobile connectivity, and turnkey USB builds.
