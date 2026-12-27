@@ -462,12 +462,14 @@ function renderInfoModels() {
   if (fastCb) fastCb.checked = settings.fast_mode !== false;
 
   const wrap = document.getElementById('info-models-list');
-  const nodes = scanState.nodes || [];
-  if (!nodes.length) {
+  const modelEntries = (scanState.nodes || [])
+    .map((n, idx) => ({ n, idx }))
+    .filter(({ n }) => n.kind !== 'logic');
+  if (!modelEntries.length) {
     wrap.innerHTML = '<div style="font-size:12px;color:var(--muted);">No models detected yet. Add a .gguf to models/ or configure a port.</div>';
     return;
   }
-  wrap.innerHTML = nodes.map((n, idx) => {
+  wrap.innerHTML = modelEntries.map(({ n, idx }) => {
     const t = telemetry[n.title] || telemetry[n.id] || { tok_per_sec: 0, total_tokens: 0 };
     const ctxVal = Number(n.context_limit) || (settings.context_limits && (settings.context_limits[n.id] || settings.context_limits[n.title])) || DEFAULT_CTX;
     const displayTitle = n.nickname ? `${n.nickname} (${n.title})` : (n.is_clone ? `${n.clone_label || 'Clone'} (${n.title})` : n.title);
@@ -565,8 +567,10 @@ async function refreshAll() {
     telemetry = sData.telemetry || {};
     scanState = scanData.state || { nodes: [] };
     document.getElementById('gpu-stat').textContent = scanData.gpu;
-    const liveCount = scanState.nodes.filter(n => n.live !== false).length;
-    document.getElementById('model-count').textContent = `${liveCount} Live / ${scanState.nodes.length} Total`;
+    const modelNodes = (scanState.nodes || []).filter(n => n.kind !== 'logic');
+    const liveCount = modelNodes.filter(n => n.live !== false).length;
+    document.getElementById('model-count').textContent = `${liveCount} Live / ${modelNodes.length} Total`;
+
 
     const infoWrap = document.getElementById('info-models-list');
     const isEditingInput = infoWrap && infoWrap.contains(document.activeElement) && document.activeElement.tagName === 'INPUT';

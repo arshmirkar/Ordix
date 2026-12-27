@@ -1120,108 +1120,66 @@ async function sendPrompt() {
   }
 
   try {
-    const scanRes = await fetch('/api/scan');
-    if (!scanRes.ok) throw new Error(`Scan failed (HTTP ${scanRes.status})`);
-    const scanData = await scanRes.json();
-    const st = scanData.state || { nodes: [], edges: [] };
+    const planRes = await fetch('/api/logic/plan', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reset: true })
+    });
+    if (!planRes.ok) throw new Error(`Plan failed (HTTP ${planRes.status})`);
+    const planData = await planRes.json();
+    const steps = (planData.plan && planData.plan.steps) || [];
+    const stepOutputs = {};
 
-    const sortedEdges = [...(st.edges || [])].sort((a, b) => (Number(a.id) || 0) - (Number(b.id) || 0));
-
-     if (!sortedEdges.length && st.nodes.length) {
-       const node = st.nodes.find(n => n.live !== false) || st.nodes[0];
-       const role = getNodeBrain(node);
-       const displayModel = getNodeDisplayName(node);
-       const stepIn = currentPayload;
-       const sw = appendSwarmTurn('node_1', 'Route 1 (Direct)', displayModel, role || 'ORDIX', stepIn);
-       sw.col.classList.add('running');
-
-       stepsEl.innerHTML += `<div class="step-line"><b>[Node: ${escapeHtml(displayModel)}${role ? ' • Brain: ' + escapeHtml(role) : ''}]</b> ${node.live === false ? 'loading into VRAM & ' : ''}thinking...</div>`;
-       const d = await runNodeStep({ node, prompt: stepIn, role, image: imageData, next_node: null, learn_mode: isLearnMode, hot_load: hotLoadEnabled }, statEl, finalEl, sw.outEl);
-       sw.col.classList.remove('running');
-       if (turnId !== activeTurnId) return;
-
-       currentPayload = d.output || '';
-       sw.outEl.textContent = currentPayload;
-       sw.badge.textContent = d.stats && d.stats.tok_per_sec ? `${d.stats.tok_per_sec} tok/s` : 'Done';
-       turnSwarmSteps.push({ routeKey: 'node_1', label: 'Route 1 (Direct)', model: displayModel, brain: role || 'ORDIX', input: stepIn, output: currentPayload, stats: d.stats || {} });
-
-       hasIntermediateAns = true;
-       applyStats(d.stats);
-       if (d.vram_note) stepsEl.innerHTML += `<div class="vram-line">⚡ ${escapeHtml(d.vram_note)}</div>`;
-       stepsEl.innerHTML += `<div class="step-line"><b>→ Output:</b> ${escapeHtml(currentPayload)}</div>`;
-     } else if (sortedEdges.length) {
-       const firstEdge = sortedEdges[0];
-       const startNode = st.nodes.find(n => n.id === firstEdge.from);
-       const firstTarget = st.nodes.find(n => n.id === firstEdge.to) || null;
-       if (startNode) {
-         const startRole = getNodeBrain(startNode);
-         const displayModel = getNodeDisplayName(startNode);
-         const stepIn = currentPayload;
-         const sw0 = appendSwarmTurn('start', 'Start (Pass 1)', displayModel, startRole || 'ORDIX', stepIn);
-         sw0.col.classList.add('running');
-
-         stepsEl.innerHTML += `<div class="step-line"><b>[Start • ${escapeHtml(displayModel)}${startRole ? ' • Brain: ' + escapeHtml(startRole) : ''}]</b> ${startNode.live === false ? 'loading into VRAM & ' : ''}processing prompt...</div>`;
-         feed.scrollTop = feed.scrollHeight;
-         const d0 = await runNodeStep({ node: startNode, prompt: stepIn, role: startRole, image: imageData, next_node: firstTarget, learn_mode: isLearnMode, hot_load: hotLoadEnabled }, statEl, finalEl, sw0.outEl);
-         sw0.col.classList.remove('running');
-         if (turnId !== activeTurnId) return;
-
-         currentPayload = d0.output || '';
-         sw0.outEl.textContent = currentPayload;
-         sw0.badge.textContent = d0.stats && d0.stats.tok_per_sec ? `${d0.stats.tok_per_sec} tok/s` : 'Done';
-         turnSwarmSteps.push({ routeKey: 'start', label: 'Start (Pass 1)', model: displayModel, brain: startRole || 'ORDIX', input: stepIn, output: currentPayload, stats: d0.stats || {} });
-
-         hasIntermediateAns = true;
-         applyStats(d0.stats);
-         if (d0.vram_note) stepsEl.innerHTML += `<div class="vram-line">⚡ ${escapeHtml(d0.vram_note)}</div>`;
-         stepsEl.innerHTML += `<div class="step-line"><b>→ Ans:</b> ${escapeHtml(currentPayload)}</div>`;
-       }
-
-
-       for (let i = 0; i < sortedEdges.length; i++) {
-         if (turnId !== activeTurnId) return;
-         if (forceAnsNow) {
-           stepsEl.innerHTML += `<div class="vram-line">⚡ Ans Now triggered — skipped remaining ${sortedEdges.length - i} wire(s).</div>`;
-           break;
-         }
-         const edge = sortedEdges[i];
-         const targetNode = st.nodes.find(n => n.id === edge.to);
-         if (!targetNode) continue;
-         const nextEdge = sortedEdges[i + 1];
-         const nextNode = nextEdge ? (st.nodes.find(n => n.id === nextEdge.to) || null) : null;
-
-         const wireId = String(edge.id);
-         const role = getNodeBrain(targetNode);
-         const displayModel = getNodeDisplayName(targetNode);
-         const loopTag = edge.from === edge.to ? ' ↻ SELF-LOOP' : '';
-         const routeKey = `wire_${wireId}`;
-         const routeLabel = `Path (${wireId})${loopTag}`;
-         const stepIn = currentPayload;
-         const sw = appendSwarmTurn(routeKey, routeLabel, displayModel, role || 'ORDIX', stepIn);
-         sw.col.classList.add('running');
-
-         stepsEl.innerHTML += `<div class="step-line"><b>[${escapeHtml(routeLabel)} → ${escapeHtml(displayModel)}${role ? ' • Brain: ' + escapeHtml(role) : ''}]</b> ${targetNode.live === false ? 'loading into VRAM & ' : ''}thinking...</div>`;
-         feed.scrollTop = feed.scrollHeight;
-
-         const data = await runNodeStep({ node: targetNode, prompt: stepIn, role, path_id: wireId, next_node: nextNode, learn_mode: isLearnMode, hot_load: hotLoadEnabled }, statEl, finalEl, sw.outEl);
-         sw.col.classList.remove('running');
-         if (turnId !== activeTurnId) return;
-
-         currentPayload = data.output || '';
-         sw.outEl.textContent = currentPayload;
-         sw.badge.textContent = data.stats && data.stats.tok_per_sec ? `${data.stats.tok_per_sec} tok/s` : 'Done';
-         turnSwarmSteps.push({ routeKey, label: routeLabel, model: displayModel, brain: role || 'ORDIX', input: stepIn, output: currentPayload, stats: data.stats || {} });
-
-         hasIntermediateAns = true;
-         applyStats(data.stats);
-         if (data.vram_note) stepsEl.innerHTML += `<div class="vram-line">⚡ ${escapeHtml(data.vram_note)}</div>`;
-         stepsEl.innerHTML += `<div class="step-line"><b>→ Ans (${escapeHtml(wireId)}):</b> ${escapeHtml(currentPayload)}</div>`;
-         feed.scrollTop = feed.scrollHeight;
-       }
-    } else {
+    if (!steps.length) {
       currentPayload = 'No active models or wired pipeline found. Start a local model or add nodes on Home.';
+    } else {
+      for (let i = 0; i < steps.length; i++) {
+        if (turnId !== activeTurnId) return;
+        if (forceAnsNow) {
+          stepsEl.innerHTML += `<div class="vram-line">⚡ Ans Now triggered — skipped remaining ${steps.length - i} step(s).</div>`;
+          break;
+        }
+        const step = steps[i];
+        const node = step.node;
+        const role = getNodeBrain(node);
+        const displayModel = getNodeDisplayName(node);
+        const inParts = (step.in_step_ids || []).map(id => stepOutputs[id]).filter(Boolean);
+        const stepIn = inParts.length ? inParts.join('\n\n') : fullPrompt;
+
+        const sw = appendSwarmTurn(step.route_key, step.label, displayModel, role || 'ORDIX', stepIn);
+        sw.col.classList.add('running');
+        stepsEl.innerHTML += `<div class="step-line"><b>[${escapeHtml(step.label)} → ${escapeHtml(displayModel)}${role ? ' • Brain: ' + escapeHtml(role) : ''}]</b> ${node.live === false ? 'loading into VRAM & ' : ''}thinking...</div>`;
+        feed.scrollTop = feed.scrollHeight;
+
+        const d = await runNodeStep({
+          node,
+          prompt: stepIn,
+          role,
+          image: i === 0 ? imageData : null,
+          next_node: step.next_node,
+          learn_mode: isLearnMode,
+          hot_load: hotLoadEnabled,
+          read_logic_ids: step.read_logic_ids,
+          write_logic_ids: step.write_logic_ids
+        }, statEl, finalEl, sw.outEl);
+        sw.col.classList.remove('running');
+        if (turnId !== activeTurnId) return;
+
+        currentPayload = d.output || '';
+        stepOutputs[step.step_id] = currentPayload;
+        sw.outEl.textContent = currentPayload;
+        sw.badge.textContent = d.stats && d.stats.tok_per_sec ? `${d.stats.tok_per_sec} tok/s` : 'Done';
+        turnSwarmSteps.push({ routeKey: step.route_key, label: step.label, model: displayModel, brain: role || 'ORDIX', input: stepIn, output: currentPayload, stats: d.stats || {} });
+
+        hasIntermediateAns = true;
+        applyStats(d.stats);
+        if (d.vram_note) stepsEl.innerHTML += `<div class="vram-line">⚡ ${escapeHtml(d.vram_note)}</div>`;
+        stepsEl.innerHTML += `<div class="step-line"><b>→ Output:</b> ${escapeHtml(currentPayload)}</div>`;
+        feed.scrollTop = feed.scrollHeight;
+      }
     }
   } catch (err) {
+
     if (turnId !== activeTurnId) return;
     if (err && err.name === 'AbortError') {
       stepsEl.innerHTML += `<div class="vram-line">⚡ Ans Now — generation stopped immediately.</div>`;

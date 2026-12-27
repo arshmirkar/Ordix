@@ -345,12 +345,15 @@ function handleSearchKeydown(event, nodeIdx) {
 
 function renderRows() {
   const container = document.getElementById('models-container');
-  if (!state.nodes.length) {
+  const modelEntries = (state.nodes || [])
+    .map((n, nodeIdx) => ({ n, nodeIdx }))
+    .filter(({ n }) => n.kind !== 'logic');
+  if (!modelEntries.length) {
     container.innerHTML = '<div style="color:var(--muted);font-size:13px;">No models on canvas yet. Start a local LLM or add nodes on Home.</div>';
     return;
   }
 
-  container.innerHTML = state.nodes.map((n, nodeIdx) => {
+  container.innerHTML = modelEntries.map(({ n, nodeIdx }) => {
     const assignedBrain = getNodeBrain(n);
     const inSearchMode = searchModeByNode[n.id] || !assignedBrain;
     const rawQuery = searchQueryByNode[n.id] || '';

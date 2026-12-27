@@ -17,6 +17,8 @@ import faulthandler
 import sys
 import traceback
 
+from .chat_store import ChatStore
+from . import logic_engine as le
 from .home import HOME_HTML
 from .config import CONFIG_HTML
 from .chat import CHAT_HTML
@@ -605,7 +607,7 @@ def _unload_other_live_models(current_node: dict) -> list[str]:
     seen_keys = set()
     st = load_state()
     for other in st.get("nodes", []):
-        if other.get("demo") or not other.get("live"):
+        if other.get("demo") or other.get("kind") == "logic" or not other.get("live"):
             continue
         if _same_underlying_model(other, current_node):
             continue
@@ -654,15 +656,16 @@ def probe_live_models(state: dict | None = None) -> dict:
 
         changed = False
         if has_demo and discovered:
-            st["nodes"] = []
-            st["edges"] = []
+            st["nodes"] = [n for n in st["nodes"] if n.get("kind") == "logic"]
+            keep_ids = {n["id"] for n in st["nodes"]}
+            st["edges"] = [e for e in st["edges"] if e["from"] in keep_ids and e["to"] in keep_ids]
             changed = True
 
         valid_uids = set(discovered.keys())
         before_len = len(st["nodes"])
         st["nodes"] = [
             n for n in st["nodes"]
-            if n.get("demo") or (n.get("source_id") or n["id"]) in valid_uids
+            if n.get("demo") or n.get("kind") == "logic" or (n.get("source_id") or n["id"]) in valid_uids
         ]
         if len(st["nodes"]) != before_len:
             valid_node_ids = {n["id"] for n in st["nodes"]}
@@ -954,6 +957,27 @@ def force_unload_all_vram():
             unload_model_from_vram(n)
     probe_live_models(st)
 
+def _resolve_logic_nodes(ids: list[str] | None) -> list[dict]:
+    if not ids:
+        return []
+    st = load_state()
+    by_id = {n["id"]: n for n in st.get("nodes", []) if n.get("kind") == "logic"}
+    return [by_id[i] for i in ids if i in by_id]
+
+
+def _save_cursor_updates(read_nodes: list[dict]):
+    if not read_nodes:
+        return
+    st = load_state()
+    by_id = {n["id"]: n for n in read_nodes}
+    changed = False
+    for n in st.get("nodes", []):
+        if n["id"] in by_id:
+            n["config"] = by_id[n["id"]].get("config", {})
+            changed = True
+    if changed:
+        save_state(st)
+
 
 def execute_node(
     node: dict,
@@ -962,7 +986,9 @@ def execute_node(
     image: str | None = None,
     next_node: dict | None = None,
     learn_mode: bool = False,
-    hot_load: bool | None = None
+    hot_load: bool | None = None,
+    read_logic_ids: list[str] | None = None,
+    write_logic_ids: list[str] | None = None
 ) -> tuple[str, str, dict]:
     ensure_central_brain()
     cfg = load_settings()
@@ -987,6 +1013,13 @@ def execute_node(
         sys_prefix = f"Active Brain Rules ({role or CENTRAL_BRAIN_NAME}):\n{combined_rules}".strip() if combined_rules else ""
 
     no_think_hint = "/no_think\n" if fast_mode else ""
+    read_logic_nodes = _resolve_logic_nodes(read_logic_ids)
+    write_logic_nodes = _resolve_logic_nodes(write_logic_ids)
+    if not learn_mode and (read_logic_nodes or write_logic_nodes):
+        prompt, cursor_changed = le.apply_step_logic_pre(prompt, read_logic_nodes, write_logic_nodes)
+        if cursor_changed:
+            _save_cursor_updates(read_logic_nodes)
+
     full_prompt = f"{no_think_hint}{sys_prefix}\n\nInput:\n{prompt}".strip()
 
     if node.get("demo"):
@@ -1114,10 +1147,17 @@ def execute_node(
             lifecycle_notes.append(f"Hot-unloaded {node['title']} (switching to {next_node.get('title')})")
         else:
             lifecycle_notes.append(f"Kept {node['title']} loaded (Hot Load OFF)")
+    logic_notes = []
+    if not learn_mode and not output_text.startswith("[Error:") and (read_logic_nodes or write_logic_nodes):
+        actor_label = (node.get("nickname") or node.get("title") or "model").strip()
+        output_text, logic_notes = le.apply_step_logic_post(
+            actor_label, output_text, read_logic_nodes, write_logic_nodes
+        )
+        lifecycle_notes.extend(logic_notes)
 
     return output_text, " • ".join(lifecycle_notes), {"tok_per_sec": tok_per_sec, "tokens": gen_tokens}
     
-def stream_node_sse(handler, node: dict, prompt: str, role: str, image: str | None = None, next_node: dict | None = None, learn_mode: bool = False, hot_load: bool | None = None):
+def stream_node_sse(handler, node: dict, prompt: str, role: str, image: str | None = None, next_node: dict | None = None, learn_mode: bool = False, hot_load: bool | None = None, read_logic_ids: list[str] | None = None, write_logic_ids: list[str] | None = None):
     """Streams tokens as Server-Sent Events (SSE) so the UI types live."""
     def emit(obj: dict) -> bool:
         try:
@@ -1155,6 +1195,13 @@ def stream_node_sse(handler, node: dict, prompt: str, role: str, image: str | No
         sys_prefix = f"Active Brain Rules ({role or CENTRAL_BRAIN_NAME}):\n{combined_rules}".strip() if combined_rules else ""
 
     no_think_hint = "/no_think\n" if fast_mode else ""
+    read_logic_nodes = _resolve_logic_nodes(read_logic_ids)
+    write_logic_nodes = _resolve_logic_nodes(write_logic_ids)
+    if not learn_mode and (read_logic_nodes or write_logic_nodes):
+        prompt, cursor_changed = le.apply_step_logic_pre(prompt, read_logic_nodes, write_logic_nodes)
+        if cursor_changed:
+            _save_cursor_updates(read_logic_nodes)
+
     full_prompt = f"{no_think_hint}{sys_prefix}\n\nInput:\n{prompt}".strip()
 
     if node.get("demo"):
@@ -1164,6 +1211,7 @@ def stream_node_sse(handler, node: dict, prompt: str, role: str, image: str | No
             time.sleep(0.01)
         emit({"done": True, "output": out_demo, "vram_note": "", "stats": {"tok_per_sec": 0, "tokens": len(out_demo.split())}})
         return
+
 
     lifecycle_notes = []
     kind = node.get("kind")
@@ -1188,7 +1236,6 @@ def stream_node_sse(handler, node: dict, prompt: str, role: str, image: str | No
         else:
             emit({"done": True, "output": f"[Load Error: {err}]", "vram_note": "", "stats": {"tok_per_sec": 0, "tokens": 0}})
             return
-
 
     model_api_id = node.get("model_id") or node["title"]
     t0 = time.perf_counter()
@@ -1289,6 +1336,15 @@ def stream_node_sse(handler, node: dict, prompt: str, role: str, image: str | No
             lifecycle_notes.append(f"Hot-unloaded {node['title']} (switching to {next_node.get('title')})")
         else:
             lifecycle_notes.append(f"Kept {node['title']} loaded (Hot Load OFF)")
+            
+    logic_notes = []
+    if not learn_mode and not output_text.startswith("[Error:") and (read_logic_nodes or write_logic_nodes):
+        actor_label = (node.get("nickname") or node.get("title") or "model").strip()
+        output_text, logic_notes = le.apply_step_logic_post(
+            actor_label, output_text, read_logic_nodes, write_logic_nodes
+        )
+        lifecycle_notes.extend(logic_notes)
+
 
     emit({"done": True, "output": output_text, "vram_note": " • ".join(lifecycle_notes), "stats": {"tok_per_sec": tok_per_sec, "tokens": gen_tokens}})
 
@@ -1316,7 +1372,7 @@ def _merge_client_state(incoming: dict) -> dict:
     merged_nodes = []
     for cn in incoming.get("nodes", []):
         nid = cn.get("id")
-        if cn.get("demo"):
+        if cn.get("demo") or cn.get("kind") == "logic":
             merged_nodes.append(cn)
         elif nid in srv_by_id:
             sn = dict(srv_by_id[nid])
@@ -1442,6 +1498,10 @@ def apply_layout(name: str) -> tuple[bool, dict, list[str]]:
     missing = []
 
     for sn in saved_nodes:
+        if sn.get("kind") == "logic":
+            restored_nodes.append(dict(sn))
+            id_map[sn["id"]] = sn["id"]
+            continue
         src_key = sn.get("source_id") or sn.get("id")
         tpl = base_templates.get(src_key) or by_title.get(sn.get("title", ""))
         if not tpl:
@@ -1684,6 +1744,29 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 jobs = [{k: v for k, v in j.items() if k != "cancel"} for j in DOWNLOAD_JOBS.values()]
             jobs.sort(key=lambda x: x["id"], reverse=True)
             self._send_json({"jobs": jobs, "free_gb": _usb_free_gb()})
+        elif path == "/api/logic/catalog":
+            self._send_json({"ok": True, "nodes": le.load_plugin_nodes()})
+        elif path == "/api/logic/state":
+            ltype = (qs.get("type") or ["log"])[0]
+            sid = (qs.get("store_id") or [""])[0]
+            nid = (qs.get("node_id") or [""])[0]
+            st = load_state()
+            node = next((n for n in st.get("nodes", []) if n["id"] == nid), None)
+            cfg = (node or {}).get("config") or {}
+            if ltype == "log":
+                store = le.LogStore(sid)
+                meta = store.load_meta()
+                win = store.render_window(cfg.get("window"))
+                md_text = store.md_path.read_text(encoding="utf-8") if store.md_path.exists() else ""
+                self._send_json({"ok": True, "type": "log", "store_id": sid, "commits": meta.get("commits", []), "window": win, "md_text": md_text, "config": cfg})
+            elif ltype == "ledger":
+                store = le.LedgerStore(sid)
+                data = store.load()
+                md_text = store.md_path.read_text(encoding="utf-8") if store.md_path.exists() else ""
+                self._send_json({"ok": True, "type": "ledger", "store_id": sid, "items": data.get("items", []), "md_text": md_text, "config": cfg})
+            else:
+                self._send_json({"ok": False, "error": "Unknown logic type"}, status=400)
+
         else:
             self._send_html(HOME_HTML)
 
@@ -1849,6 +1932,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 body.get("next_node"),
                 bool(body.get("learn_mode", False)),
                 body.get("hot_load"),
+                body.get("read_logic_ids"),
+                body.get("write_logic_ids"),
             )
             self._send_json({"output": out, "vram_note": vram_note, "stats": stats})
         elif path == "/api/exec_stream":
@@ -1861,7 +1946,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 body.get("next_node"),
                 bool(body.get("learn_mode", False)),
                 body.get("hot_load"),
+                body.get("read_logic_ids"),
+                body.get("write_logic_ids"),
             )
+
         elif path == "/api/layouts":
             action = body.get("action")
             name = (body.get("name") or "").strip()
@@ -1892,6 +1980,66 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 if jid in DOWNLOAD_JOBS:
                     DOWNLOAD_JOBS[jid]["cancel"] = True
             self._send_json({"ok": True})
+            
+        elif path == "/api/logic/spawn":
+            st = load_state()
+            clone_id = body.get("clone_from_id")
+            src = next((n for n in st["nodes"] if n["id"] == clone_id), None) if clone_id else None
+            x = int(body.get("x") or ((src["x"] + 255) if src else 180))
+            y = int(body.get("y") or ((src["y"] + 24) if src else 140))
+            node = le.create_logic_node(body.get("logic_type", "log"), x=x, y=y, clone_from=src)
+            st["nodes"].append(node)
+            save_state(st)
+            self._send_json({"ok": True, "node": node, "state": st})
+
+        elif path == "/api/logic/update":
+            st = load_state()
+            nid = body.get("node_id", "")
+            action = body.get("action", "config")
+            node = next((n for n in st["nodes"] if n["id"] == nid), None)
+            if not node or node.get("kind") != "logic":
+                self._send_json({"ok": False, "error": "Logic node not found"}, status=404)
+                return
+            cfg = node.setdefault("config", {})
+            ltype = node.get("logic_type")
+            sid = cfg.get("store_id", "")
+
+            if action == "config":
+                for k in ("prompt", "persistent", "overwrite", "require_all_ticked"):
+                    if k in body:
+                        cfg[k] = body[k]
+                if "window" in body and isinstance(body["window"], dict):
+                    cfg.setdefault("window", {}).update(body["window"])
+                if "nickname" in body:
+                    node["nickname"] = str(body["nickname"]).strip()
+                # Sync shared persistent toggle across clones sharing store_id
+                if "persistent" in body:
+                    for other in st["nodes"]:
+                        if other.get("kind") == "logic" and (other.get("config") or {}).get("store_id") == sid:
+                            other["config"]["persistent"] = body["persistent"]
+                save_state(st)
+            elif action == "clear":
+                (le.LogStore(sid) if ltype == "log" else le.LedgerStore(sid)).clear()
+            elif action == "toggle_item" and ltype == "ledger":
+                le.LedgerStore(sid).toggle_item(body.get("item_id", ""), bool(body.get("checked")), actor="user")
+            elif action == "add_item" and ltype == "ledger":
+                text = (body.get("text") or "").strip()
+                if text:
+                    le.LedgerStore(sid).add_items("user", [text])
+            elif action == "delete_item" and ltype == "ledger":
+                store = le.LedgerStore(sid)
+                data = store.load()
+                data["items"] = [i for i in data.get("items", []) if i["id"] != body.get("item_id")]
+                store.save(data)
+            self._send_json({"ok": True, "node": node, "state": st})
+
+        elif path == "/api/logic/plan":
+            st = load_state()
+            if body.get("reset", True):
+                le.prepare_run_stores(st)
+            plan = le.build_execution_plan(st)
+            self._send_json({"ok": True, "plan": plan})
+
         else:
             self._send_json({"ok": False, "error": "Unknown endpoint"}, status=404)
 

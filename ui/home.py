@@ -1,4 +1,4 @@
-HOME_HTML = """<!DOCTYPE html>
+HOME_HTML = r"""<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -249,6 +249,74 @@ HOME_HTML = """<!DOCTYPE html>
     padding: 8px 12px; border-radius: 7px; font-size: 13px; outline: none; user-select: text;
   }
   .io-bar input:focus { border-color: var(--orange); }
+    /* Searchable Nodes Menu */
+  .nodes-menu-wrap { position: relative; }
+  .nodes-dropdown {
+    display: none; position: absolute; right: 0; top: 34px; width: 250px; max-height: 320px;
+    background: var(--panel); border: 1.5px solid #00d4ff; border-radius: 9px;
+    box-shadow: 0 12px 28px rgba(0,0,0,0.7); z-index: 40; flex-direction: column; overflow: hidden;
+  }
+  .nodes-dropdown.open { display: flex; }
+  .nodes-search {
+    width: 100%; background: #14161b; border: none; border-bottom: 1px solid var(--border);
+    color: var(--text); padding: 8px 10px; font-size: 12px; font-family: Consolas, monospace;
+    outline: none; user-select: text;
+  }
+  .nodes-list { overflow-y: auto; max-height: 265px; padding: 6px; display: flex; flex-direction: column; gap: 6px; }
+  .node-menu-item {
+    background: var(--card); border: 1px solid var(--border); border-radius: 7px; padding: 8px 10px;
+    cursor: pointer; text-align: left; color: var(--text); transition: 0.12s;
+  }
+  .node-menu-item:hover { border-color: #00d4ff; background: rgba(0, 212, 255, 0.08); }
+  .node-menu-item .nm-title { font-size: 12.5px; font-weight: 800; color: #00d4ff; }
+  .node-menu-item .nm-desc { font-size: 10.5px; color: var(--muted); margin-top: 2px; line-height: 1.3; }
+
+  /* Logic Node Card Styling */
+  .node.logic-node { border-color: #00d4ff; box-shadow: 0 8px 22px rgba(0, 212, 255, 0.14); }
+  .node.logic-node .node-tag { color: #00d4ff; background: rgba(0, 212, 255, 0.14); }
+  .node.logic-node .port { border-color: #00d4ff; }
+  .logic-pill {
+    font-size: 10px; font-family: Consolas, monospace; font-weight: 700;
+    background: #15171c; border: 1px solid #00d4ff; color: #00d4ff;
+    padding: 1px 6px; border-radius: 999px;
+  }
+
+  /* Right-Click Context Menu */
+  .ctx-menu {
+    display: none; position: fixed; z-index: 120; min-width: 190px;
+    background: var(--panel); border: 1.5px solid #00d4ff; border-radius: 8px;
+    padding: 5px; box-shadow: 0 12px 28px rgba(0,0,0,0.75); flex-direction: column; gap: 3px;
+  }
+  .ctx-menu.open { display: flex; }
+  .ctx-item {
+    background: transparent; border: none; color: var(--text); text-align: left;
+    padding: 6px 10px; border-radius: 5px; font-size: 12px; font-weight: 600; cursor: pointer;
+  }
+  .ctx-item:hover { background: var(--card); color: #00d4ff; }
+  .ctx-item.danger:hover { color: var(--pink); }
+
+  /* Log & Ledger Inspector Split Layout */
+  .logic-split { display: flex; gap: 12px; flex: 1; min-height: 290px; overflow: hidden; }
+  .logic-main { flex: 1; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .commits-drawer {
+    width: 245px; background: #14161b; border: 1px solid var(--border); border-radius: 8px;
+    padding: 8px; overflow-y: auto; display: none; flex-direction: column; gap: 7px;
+  }
+  .commits-drawer.open { display: flex; }
+  .commit-item {
+    background: var(--card); border: 1px solid var(--border); border-left: 3px solid #00d4ff;
+    border-radius: 6px; padding: 6px 8px; font-family: Consolas, monospace; font-size: 11px;
+  }
+  .pager-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    background: #14161b; border: 1px solid var(--border); border-radius: 7px; padding: 6px 10px;
+    font-family: Consolas, monospace; font-size: 11px;
+  }
+  .ledger-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    background: var(--card); border: 1px solid var(--border); border-radius: 7px; padding: 7px 10px; font-size: 12px;
+  }
+  .ledger-row.done { opacity: 0.65; text-decoration: line-through; }
 </style>
 </head>
 <body>
@@ -280,6 +348,13 @@ HOME_HTML = """<!DOCTYPE html>
          <button class="btn-sm" onclick="spawnDemo()">+ Demo Pipeline</button>
          <button class="btn-sm" onclick="clearDemoNodes()">Clear Demo</button>
          <button class="btn-sm" onclick="clearWires()">Clear Wires</button>
+         <div class="nodes-menu-wrap">
+          <button class="btn-sm" style="border-color:#00d4ff;color:#00d4ff;" onclick="toggleNodesMenu(event)">❖ Nodes ▾</button>
+          <div class="nodes-dropdown" id="nodes-dropdown" onclick="event.stopPropagation()">
+            <input class="nodes-search" id="nodes-search-inp" placeholder="Search logic nodes..." oninput="renderNodesMenu(this.value)">
+            <div class="nodes-list" id="nodes-menu-list"></div>
+          </div>
+        </div>
        </div>
      </div>
 
@@ -328,6 +403,56 @@ HOME_HTML = """<!DOCTYPE html>
     <div class="dl-jobs-bar" id="dl-jobs-bar" style="display:none;"></div>
   </div>
 </div>
+
+<div class="ctx-menu" id="node-ctx-menu"></div>
+
+<div class="modal-backdrop" id="logic-modal" onclick="if(event.target===this) closeLogicModal()">
+  <div class="modal-box" style="width:840px; border-color:#00d4ff;">
+    <div class="modal-hdr">
+      <div style="display:flex; align-items:center; gap:8px;">
+        <span id="lm-title" style="font-weight:800; color:#00d4ff;">Logic Node Inspector</span>
+        <span class="stat-pill" id="lm-store-pill">store</span>
+      </div>
+      <div style="display:flex; align-items:center; gap:6px;">
+        <button class="btn-sm" id="lm-prompt-toggle" onclick="togglePromptArea()">✎ Prompt</button>
+        <button class="btn-sm" id="lm-commits-toggle" onclick="toggleCommitsDrawer()">⏱ Open Commits</button>
+        <button class="btn-sm" onclick="closeLogicModal()">✕</button>
+      </div>
+    </div>
+
+    <div class="modal-body">
+      <div id="lm-prompt-box" style="display:none; flex-direction:column; gap:6px;">
+        <label style="font-size:11px; color:var(--muted); font-family:Consolas,monospace;">
+          Extraction Prompt (appended to upstream node's prompt when wired IN):
+        </label>
+        <div class="dl-row">
+          <input type="text" id="lm-prompt-inp" placeholder="e.g. Add checkpoint of created functions & stats to log...">
+          <button class="btn-run" onclick="saveLogicPrompt()">Save Prompt</button>
+        </div>
+      </div>
+
+      <div class="logic-split">
+        <div class="logic-main" id="lm-content-area"></div>
+        <div class="commits-drawer" id="lm-commits-drawer"></div>
+      </div>
+
+      <div class="pager-bar" id="lm-pager-bar" style="display:none;"></div>
+    </div>
+
+    <div class="modal-hdr" style="border-top:1px solid var(--border); border-bottom:none;">
+      <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+        <button class="btn-sm" onclick="cloneActiveLogicNode()">⧉ Create Clone</button>
+        <button class="btn-sm" id="lm-persist-btn" onclick="cycleLogicPersistent()">Persistent: OFF</button>
+        <button class="btn-sm" style="border-color:var(--pink);color:var(--pink);" onclick="clearActiveLogicStore()">Clear</button>
+      </div>
+      <div style="display:flex; align-items:center; gap:6px;">
+        <button class="btn-sm" onclick="downloadActiveLogicMd('usb')">💾 Save to USB</button>
+        <button class="btn-sm" style="border-color:var(--green);color:var(--green);" onclick="downloadActiveLogicMd('downloads')">⬇ Download .md</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 
 <script>
 let state = { nodes: [], edges: [] };
@@ -486,8 +611,11 @@ function getWireStepsMap() {
 }
 
 function updateCounter() {
-  const liveCount = state.nodes.filter(n => n.live !== false).length;
-  document.getElementById('model-count').textContent = `${liveCount} Live / ${state.nodes.length} Total`;
+  const models = state.nodes.filter(n => n.kind !== 'logic');
+  const logicCount = state.nodes.length - models.length;
+  const liveCount = models.filter(n => n.live !== false).length;
+  document.getElementById('model-count').textContent =
+    `${liveCount} Live / ${models.length} Model(s)` + (logicCount ? ` • ${logicCount} Logic` : '');
 }
 
 function setRunningNode(id) {
@@ -583,6 +711,65 @@ function renderNodes() {
   const stepMap = getWireStepsMap();
 
   state.nodes.forEach(n => {
+    if (n.kind === 'logic') {
+      const cfg = n.config || {};
+      const ltype = n.logic_type || 'log';
+      const icon = ltype === 'ledger' ? '☑' : '📄';
+      const persistOn = ltype === 'ledger' ? (cfg.persistent && cfg.persistent !== 'off') : Boolean(cfg.persistent);
+      const el = document.createElement('div');
+      el.className = 'node logic-node';
+      el.style.left = n.x + 'px';
+      el.style.top = n.y + 'px';
+      el.innerHTML = `
+        <div class="port in" title="Wire IN to write to this ${escapeHtml(ltype)}"></div>
+        <div class="node-hdr">
+          <div style="display:flex; align-items:center; gap:5px;">
+            <span class="node-tag">${icon} LOGIC • ${escapeHtml(ltype.toUpperCase())}</span>
+            ${n.is_clone ? '<span class="clone-badge">SHARED .MD</span>' : ''}
+          </div>
+          <div style="display:flex; align-items:center; gap:4px;">
+            <button class="clone-btn" title="Clone (shares same .md file)">⧉</button>
+            <button class="pwr-btn" title="Open Inspector">↗ Open</button>
+            <button class="node-del" title="Remove node">×</button>
+          </div>
+        </div>
+        <div class="node-title">${escapeHtml(n.nickname || n.title || ltype.toUpperCase())}</div>
+        <div class="node-sub" style="margin-bottom:6px;">${escapeHtml(cfg.prompt ? cfg.prompt.slice(0, 56) : (ltype === 'ledger' ? 'Connectors & Checkpoints' : 'Rolling 2k–4k Window Log'))}</div>
+        <div class="node-paths">
+          <span class="logic-pill">${persistOn ? '● Persistent' : '○ Per-Run'}</span>
+          ${ltype === 'log' ? `<span class="ctx-pill">${Math.round(((cfg.window || {}).max_tokens || 3000) / 1000 * 10) / 10}k win</span>` : ''}
+        </div>
+        <div class="port out" title="Wire OUT to inject into downstream model"></div>
+      `;
+
+      el.querySelector('.clone-btn').addEventListener('click', e => { e.stopPropagation(); spawnLogicNode(ltype, n.id); });
+      el.querySelector('.pwr-btn').addEventListener('click', e => { e.stopPropagation(); openLogicInspector(n.id); });
+      el.querySelector('.node-del').addEventListener('click', e => { e.stopPropagation(); removeNode(n.id); });
+      el.addEventListener('dblclick', e => { e.stopPropagation(); openLogicInspector(n.id); });
+      el.addEventListener('contextmenu', e => { e.preventDefault(); e.stopPropagation(); openLogicContextMenu(e, n.id); });
+      el.addEventListener('mousedown', e => {
+        if (e.button !== 0 || e.target.closest('.port, button')) return;
+        e.stopPropagation();
+        stateEpoch++;
+        const wPos = screenToWorld(e.clientX, e.clientY);
+        draggingNode = n;
+        dragOffX = wPos.x - (Number(n.x) || 0);
+        dragOffY = wPos.y - (Number(n.y) || 0);
+      });
+      el.addEventListener('mouseenter', () => { if (wiringFrom && wiringFrom !== n.id) el.classList.add('wire-target'); });
+      el.addEventListener('mouseleave', () => el.classList.remove('wire-target'));
+      el.addEventListener('mouseup', async e => { if (wiringFrom && wiringFrom !== n.id) { e.stopPropagation(); await completeWireConnection(n.id); } });
+      el.querySelector('.port.out').addEventListener('mousedown', e => {
+        e.preventDefault(); e.stopPropagation(); stateEpoch++; draggingNode = null; wiringFrom = n.id;
+        mousePos = screenToWorld(e.clientX, e.clientY); scheduleWireRender();
+      });
+      el.querySelector('.port.in').addEventListener('mouseup', async e => { if (wiringFrom) { e.stopPropagation(); await completeWireConnection(n.id); } });
+
+      nodeElMap.set(n.id, el);
+      viewport.appendChild(el);
+      return;
+    }
+
     const isLive = n.live !== false;
     const isErr = typeof n.sub === 'string' && n.sub.startsWith('ERR');
     const steps = stepMap[n.id];
@@ -969,53 +1156,38 @@ async function runPipeline() {
   drawer.innerHTML = `<span style="color:var(--orange)">▶ Starting pipeline:</span> "${escapeHtml(inp)}"\n`;
 
   try {
-    const sortedEdges = getSortedEdges();
-    let currentPayload = inp;
+    const pRes = await fetch('/api/logic/plan', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reset: true })
+    });
+    const pData = await pRes.json();
+    const steps = (pData.plan && pData.plan.steps) || [];
+    const stepOutputs = {};
 
-    if (!sortedEdges.length && state.nodes.length) {
-      const node = state.nodes.find(n => n.live !== false) || state.nodes[0];
+    if (!steps.length) {
+      drawer.innerHTML += `<span style="color:var(--muted)">No model nodes wired or available on canvas.</span>\n`;
+    }
+    for (const step of steps) {
+      const node = step.node;
       setRunningNode(node.id);
       const role = getNodeBrain(node);
       const tag = getNodeLabel(node) ? `${getNodeLabel(node)} (${node.title})` : node.title;
-      const res = await execStep({ node, prompt: currentPayload, role, next_node: null });
-      if (res.vram_note) drawer.innerHTML += `<span style="color:var(--green)">[VRAM] ${escapeHtml(res.vram_note)}</span>\n`;
-      drawer.innerHTML += `<span style="color:var(--pink)">[${escapeHtml(tag)}${role ? ' • Brain: ' + escapeHtml(role) : ''}]</span> → ${escapeHtml(res.output || '')}\n`;
+      const inParts = (step.in_step_ids || []).map(id => stepOutputs[id]).filter(Boolean);
+      const stepPrompt = inParts.length ? inParts.join('\n\n') : inp;
+
+      const res = await execStep({
+        node,
+        prompt: stepPrompt,
+        role,
+        next_node: step.next_node,
+        read_logic_ids: step.read_logic_ids,
+        write_logic_ids: step.write_logic_ids
+      });
+      stepOutputs[step.step_id] = res.output || '';
+      if (res.vram_note) drawer.innerHTML += `<span style="color:var(--green)">[VRAM / LOGIC] ${escapeHtml(res.vram_note)}</span>\n`;
+      drawer.innerHTML += `<span style="color:var(--pink)">[${escapeHtml(step.label)} • ${escapeHtml(tag)}${role ? ' • Brain: ' + escapeHtml(role) : ''}]</span> → ${escapeHtml(res.output || '')}\n`;
       drawer.scrollTop = drawer.scrollHeight;
-    } else if (sortedEdges.length) {
-      const startNode = state.nodes.find(n => n.id === sortedEdges[0].from);
-      const firstTarget = state.nodes.find(n => n.id === sortedEdges[0].to) || null;
-      if (startNode) {
-        setRunningNode(startNode.id);
-        const startRole = getNodeBrain(startNode);
-        const tag = getNodeLabel(startNode) ? `${getNodeLabel(startNode)} (${startNode.title})` : startNode.title;
-        const d0 = await execStep({ node: startNode, prompt: currentPayload, role: startRole, next_node: firstTarget });
-        currentPayload = d0.output || '';
-        if (d0.vram_note) drawer.innerHTML += `<span style="color:var(--green)">[VRAM] ${escapeHtml(d0.vram_note)}</span>\n`;
-        drawer.innerHTML += `<span style="color:var(--pink)">[Start • ${escapeHtml(tag)}${startRole ? ' • Brain: ' + escapeHtml(startRole) : ''}]</span> → ${escapeHtml(currentPayload)}\n`;
-        drawer.scrollTop = drawer.scrollHeight;
-      }
-
-      for (let i = 0; i < sortedEdges.length; i++) {
-        const edge = sortedEdges[i];
-        const targetNode = state.nodes.find(n => n.id === edge.to);
-        if (!targetNode) continue;
-        const nextEdge = sortedEdges[i + 1];
-        const nextNode = nextEdge ? (state.nodes.find(n => n.id === nextEdge.to) || null) : null;
-
-        setRunningNode(targetNode.id);
-        const wireId = String(edge.id);
-        const brainRole = getNodeBrain(targetNode);
-        const loopTag = edge.from === edge.to ? ' ↻ LOOP' : '';
-        const tag = getNodeLabel(targetNode) ? `${getNodeLabel(targetNode)} (${targetNode.title})` : targetNode.title;
-
-        const res = await execStep({ node: targetNode, prompt: currentPayload, role: brainRole, path_id: wireId, next_node: nextNode });
-        currentPayload = res.output || '';
-        if (res.vram_note) drawer.innerHTML += `<span style="color:var(--green)">[VRAM] ${escapeHtml(res.vram_note)}</span>\n`;
-        drawer.innerHTML += `<span style="color:var(--pink)">[Path (${escapeHtml(wireId)})${loopTag} • ${escapeHtml(tag)}${brainRole ? ' • Brain: ' + escapeHtml(brainRole) : ''}]</span> → ${escapeHtml(currentPayload)}\n`;
-        drawer.scrollTop = drawer.scrollHeight;
-      }
-    } else {
-      drawer.innerHTML += `<span style="color:var(--muted)">No models found on canvas.</span>\n`;
     }
   } catch (err) {
     drawer.innerHTML += `<span style="color:var(--pink)">[Pipeline Error] ${escapeHtml(err && err.message ? err.message : err)}</span>\n`;
@@ -1027,6 +1199,7 @@ async function runPipeline() {
     await refreshAll(true);
   }
 }
+
 
 
 let dlPollTimer = null;
@@ -1172,6 +1345,261 @@ async function pollDownloads() {
 
     if (newlyFinished) refreshAll(true);
   } catch (e) {}
+}let logicCatalog = [];
+let activeLogicNodeId = null;
+let activeLogicState = null;
+
+async function toggleNodesMenu(e) {
+  e.stopPropagation();
+  const dd = document.getElementById('nodes-dropdown');
+  const willOpen = !dd.classList.contains('open');
+  dd.classList.toggle('open', willOpen);
+  if (willOpen) {
+    try {
+      const r = await fetch('/api/logic/catalog');
+      const d = await r.json();
+      logicCatalog = d.nodes || [];
+    } catch (err) {}
+    const inp = document.getElementById('nodes-search-inp');
+    inp.value = '';
+    renderNodesMenu('');
+    inp.focus();
+  }
+}
+
+function renderNodesMenu(q) {
+  const list = document.getElementById('nodes-menu-list');
+  const term = (q || '').trim().toLowerCase();
+  const items = logicCatalog.filter(n =>
+    !term || n.title.toLowerCase().includes(term) || (n.description || '').toLowerCase().includes(term)
+  );
+  list.innerHTML = items.length ? items.map(item => `
+    <button class="node-menu-item" onclick="spawnLogicNode('${escapeHtml(item.logic_type)}')">
+      <div class="nm-title">${item.logic_type === 'ledger' ? '☑' : '📄'} ${escapeHtml(item.title)}</div>
+      <div class="nm-desc">${escapeHtml(item.description || '')}</div>
+    </button>
+  `).join('') : '<div style="font-size:11px;color:var(--muted);padding:8px;">No matching nodes.</div>';
+}
+
+async function spawnLogicNode(logicType, cloneFromId = null) {
+  document.getElementById('nodes-dropdown').classList.remove('open');
+  stateEpoch++;
+  const rect = wrap.getBoundingClientRect();
+  const center = screenToWorld(rect.left + rect.width / 2, rect.top + rect.height / 2);
+  const resp = await fetch('/api/logic/spawn', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      logic_type: logicType,
+      clone_from_id: cloneFromId,
+      x: cloneFromId ? null : Math.round(center.x - 110),
+      y: cloneFromId ? null : Math.round(center.y - 60)
+    })
+  });
+  if (resp.ok) {
+    const d = await resp.json();
+    if (d.state) {
+      state = d.state;
+      lastRenderSignature = JSON.stringify(state);
+      updateCounter();
+      renderNodes();
+    }
+  }
+}
+
+function openLogicContextMenu(e, nodeId) {
+  const n = state.nodes.find(x => x.id === nodeId);
+  if (!n) return;
+  const menu = document.getElementById('node-ctx-menu');
+  menu.style.left = Math.min(e.clientX, window.innerWidth - 210) + 'px';
+  menu.style.top = Math.min(e.clientY, window.innerHeight - 180) + 'px';
+  menu.innerHTML = `
+    <button class="ctx-item" onclick="closeCtxMenu(); openLogicInspector('${n.id}', true)">✎ Set Extraction Prompt</button>
+    <button class="ctx-item" onclick="closeCtxMenu(); openLogicInspector('${n.id}', false)">↗ Open Inspector</button>
+    <button class="ctx-item" onclick="closeCtxMenu(); spawnLogicNode('${escapeHtml(n.logic_type)}', '${n.id}')">⧉ Create Clone (Shared .md)</button>
+    <button class="ctx-item danger" onclick="closeCtxMenu(); removeNode('${n.id}')">× Delete Node</button>
+  `;
+  menu.classList.add('open');
+}
+
+function closeCtxMenu() { document.getElementById('node-ctx-menu').classList.remove('open'); }
+window.addEventListener('click', () => {
+  document.getElementById('nodes-dropdown')?.classList.remove('open');
+  closeCtxMenu();
+});
+
+async function openLogicInspector(nodeId, openPrompt = false) {
+  activeLogicNodeId = nodeId;
+  document.getElementById('logic-modal').classList.add('open');
+  document.getElementById('lm-prompt-box').style.display = openPrompt ? 'flex' : 'none';
+  document.getElementById('lm-commits-drawer').classList.remove('open');
+  await refreshLogicInspector();
+}
+
+function closeLogicModal() {
+  activeLogicNodeId = null;
+  document.getElementById('logic-modal').classList.remove('open');
+}
+
+function togglePromptArea() {
+  const box = document.getElementById('lm-prompt-box');
+  box.style.display = box.style.display === 'flex' ? 'none' : 'flex';
+}
+
+function toggleCommitsDrawer() {
+  document.getElementById('lm-commits-drawer').classList.toggle('open');
+}
+
+async function refreshLogicInspector() {
+  const node = state.nodes.find(n => n.id === activeLogicNodeId);
+  if (!node) return;
+  const cfg = node.config || {};
+  const ltype = node.logic_type || 'log';
+  const resp = await fetch(`/api/logic/state?type=${encodeURIComponent(ltype)}&store_id=${encodeURIComponent(cfg.store_id)}&node_id=${encodeURIComponent(node.id)}`);
+  if (!resp.ok) return;
+  activeLogicState = await resp.json();
+
+  document.getElementById('lm-title').textContent = `${ltype === 'ledger' ? '☑ Ledger' : '📄 Log'}: ${node.nickname || node.title}`;
+  document.getElementById('lm-store-pill').textContent = `${cfg.store_id}.md`;
+  document.getElementById('lm-prompt-inp').value = cfg.prompt || '';
+  document.getElementById('lm-commits-toggle').style.display = ltype === 'log' ? 'inline-block' : 'none';
+
+  const pBtn = document.getElementById('lm-persist-btn');
+  if (ltype === 'log') {
+    pBtn.textContent = cfg.persistent ? '● Persistent: ON' : '○ Persistent: OFF';
+  } else {
+    const mode = cfg.persistent || 'off';
+    pBtn.textContent = `Persistent: ${mode === 'keep_all' ? 'KEEP ALL' : (mode === 'reset_ticks' ? 'RESET TICKS' : 'OFF')}`;
+  }
+
+  const contentEl = document.getElementById('lm-content-area');
+  const pagerEl = document.getElementById('lm-pager-bar');
+
+  if (ltype === 'log') {
+    const win = activeLogicState.window || {};
+    const blocks = win.blocks || [];
+    contentEl.innerHTML = blocks.length
+      ? `<pre style="margin:0;flex:1;overflow:auto;background:#101216;border:1px solid var(--border);border-radius:8px;padding:10px;font-family:Consolas,monospace;font-size:12px;white-space:pre-wrap;">${escapeHtml(win.text || '')}</pre>`
+      : `<div style="color:var(--muted);font-size:12px;padding:16px;background:#14161b;border-radius:8px;">Log is empty. Wire a model IN to start committing attributed blocks here.</div>`;
+
+    const wCfg = cfg.window || { mode: 'rolling_tail', max_tokens: 3000, cursor_block: 0 };
+    pagerEl.style.display = 'flex';
+    pagerEl.innerHTML = `
+      <div style="display:flex;align-items:center;gap:6px;">
+        <button class="btn-sm" onclick="stepLogWindow(-1)">◄ Prev</button>
+        <span>Blocks ${win.start_block || 0}–${win.end_block || 0} / ${win.total_blocks || 0} (${win.window_tokens || 0}/${win.max_tokens || 3000} tok)</span>
+        <button class="btn-sm" onclick="stepLogWindow(1)">Next ►</button>
+      </div>
+      <div style="display:flex;align-items:center;gap:6px;">
+        <button class="btn-sm" onclick="toggleLogWindowMode()">Mode: ${wCfg.mode === 'cursor_sweep' ? 'Cursor Sweep' : 'Rolling Tail'}</button>
+        ${[2000, 3000, 4000].map(t => `<button class="btn-sm" style="${(wCfg.max_tokens || 3000) === t ? 'border-color:#00d4ff;color:#00d4ff;' : ''}" onclick="setLogBudget(${t})">${t/1000}k</button>`).join('')}
+      </div>
+    `;
+
+    const drawer = document.getElementById('lm-commits-drawer');
+    const commits = activeLogicState.commits || [];
+    drawer.innerHTML = `<div style="font-size:11px;font-weight:800;color:#00d4ff;">COMMITS (${commits.length})</div>` + (commits.length
+      ? commits.slice().reverse().map(c => `
+          <div class="commit-item">
+            <div style="color:var(--orange);font-weight:800;">${escapeHtml(c.id)} • ${escapeHtml(c.model)}</div>
+            <div style="color:var(--muted);font-size:10px;">${c.tokens} tok</div>
+            <div style="margin-top:4px;white-space:pre-wrap;max-height:70px;overflow:hidden;">${escapeHtml(c.content.slice(0, 140))}</div>
+          </div>
+        `).join('')
+      : '<div style="font-size:11px;color:var(--muted);">No commits yet.</div>');
+  } else {
+    pagerEl.style.display = 'none';
+    const items = activeLogicState.items || [];
+    contentEl.innerHTML = `
+      <div class="dl-row">
+        <input type="text" id="ledger-add-inp" placeholder="Add checkpoint (or prefix 'PIN:' for sticky connector)..." onkeydown="if(event.key==='Enter') addManualLedgerItem()">
+        <button class="btn-run" onclick="addManualLedgerItem()">+ Add</button>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:6px;overflow-y:auto;flex:1;">
+        ${items.length ? items.map(it => `
+          <div class="ledger-row ${it.checked ? 'done' : ''}">
+            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;flex:1;">
+              ${it.kind === 'connector'
+                ? '<span>📌</span>'
+                : `<input type="checkbox" ${it.checked ? 'checked' : ''} onchange="toggleLedgerCheck('${escapeHtml(it.id)}', this.checked)">`}
+              <span><b style="color:#00d4ff;">[${escapeHtml(it.id)}]</b> ${escapeHtml(it.text)}</span>
+            </label>
+            <span style="font-size:10.5px;font-family:Consolas,monospace;color:var(--muted);">
+              ${escapeHtml(it.ticked_by ? '✓ ' + it.ticked_by : 'by ' + (it.added_by || 'user'))}
+            </span>
+            <button class="node-del" onclick="deleteLedgerItem('${escapeHtml(it.id)}')">×</button>
+          </div>
+        `).join('') : '<div style="color:var(--muted);font-size:12px;padding:12px;">No connectors or checkpoints yet.</div>'}
+      </div>
+    `;
+  }
+}
+
+async function updateActiveLogic(payload) {
+  const resp = await fetch('/api/logic/update', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ node_id: activeLogicNodeId, ...payload })
+  });
+  if (resp.ok) {
+    const d = await resp.json();
+    if (d.node) {
+      const idx = state.nodes.findIndex(n => n.id === d.node.id);
+      if (idx >= 0) state.nodes[idx] = d.node;
+      lastRenderSignature = JSON.stringify(state);
+      renderNodes();
+    }
+    await refreshLogicInspector();
+  }
+}
+
+function saveLogicPrompt() { updateActiveLogic({ action: 'config', prompt: document.getElementById('lm-prompt-inp').value }); }
+function clearActiveLogicStore() { updateActiveLogic({ action: 'clear' }); }
+function cloneActiveLogicNode() {
+  const n = state.nodes.find(x => x.id === activeLogicNodeId);
+  if (n) spawnLogicNode(n.logic_type, n.id);
+}
+function cycleLogicPersistent() {
+  const n = state.nodes.find(x => x.id === activeLogicNodeId);
+  if (!n) return;
+  const cfg = n.config || {};
+  if (n.logic_type === 'log') {
+    updateActiveLogic({ action: 'config', persistent: !cfg.persistent });
+  } else {
+    const order = ['off', 'reset_ticks', 'keep_all'];
+    const next = order[(order.indexOf(cfg.persistent || 'off') + 1) % order.length];
+    updateActiveLogic({ action: 'config', persistent: next });
+  }
+}
+function toggleLogWindowMode() {
+  const n = state.nodes.find(x => x.id === activeLogicNodeId);
+  const w = (n && n.config && n.config.window) || {};
+  updateActiveLogic({ action: 'config', window: { mode: w.mode === 'cursor_sweep' ? 'rolling_tail' : 'cursor_sweep', cursor_block: 0 } });
+}
+function setLogBudget(tok) { updateActiveLogic({ action: 'config', window: { max_tokens: tok } }); }
+function stepLogWindow(dir) {
+  const n = state.nodes.find(x => x.id === activeLogicNodeId);
+  const w = (n && n.config && n.config.window) || {};
+  const total = (activeLogicState && activeLogicState.window && activeLogicState.window.total_blocks) || 1;
+  const cur = Math.max(0, Math.min(total - 1, (w.cursor_block || 0) + dir));
+  updateActiveLogic({ action: 'config', window: { mode: 'cursor_sweep', cursor_block: cur } });
+}
+function addManualLedgerItem() {
+  const inp = document.getElementById('ledger-add-inp');
+  if (inp && inp.value.trim()) updateActiveLogic({ action: 'add_item', text: inp.value.trim() });
+}
+function toggleLedgerCheck(id, checked) { updateActiveLogic({ action: 'toggle_item', item_id: id, checked }); }
+function deleteLedgerItem(id) { updateActiveLogic({ action: 'delete_item', item_id: id }); }
+async function downloadActiveLogicMd(target) {
+  if (!activeLogicState) return;
+  const fname = `${activeLogicState.store_id || 'ordix_logic'}.md`;
+  const r = await fetch('/api/download', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ filename: fname, content: activeLogicState.md_text || '', target })
+  });
+  const d = await r.json();
+  if (d.ok) alert(`Saved to: ${d.path}`);
 }
 
 refreshAll(true);
