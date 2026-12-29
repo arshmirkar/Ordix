@@ -133,7 +133,14 @@ function syncLiveSwarmBoard(run) {
     activeLiveSwarmRunId = run.run_id;
     board.innerHTML = '';
   }
-  (run.swarm || []).forEach((s, idx) => {
+  const steps = run.swarm || [];
+  if (!steps.length) {
+    if (!board.querySelector('.swarm-empty')) {
+      board.innerHTML = `<div class="swarm-empty">🕸 Pipeline running — waiting for first node output...</div>`;
+    }
+    return;
+  }
+  steps.forEach((s, idx) => {
     const spd = s.stats && s.stats.tok_per_sec ? `${s.stats.tok_per_sec} tok/s` : 'Working...';
     appendSwarmTurn(s.routeKey || `step_${idx}`, s.label || 'Route', s.model || 'Model', s.brain || 'ORDIX', s.input, s.output, spd, idx);
   });
@@ -183,12 +190,20 @@ function toggleHelp(forceState) {
   box.style.display = show ? 'block' : 'none';
 }
 
+function resetSwarmOutputDrawer() {
+  swarmDrawerFile = { name: 'ordix_output.txt', content: '' };
+  const tab = document.getElementById('swarm-out-tab');
+  const drawer = document.getElementById('swarm-out-drawer');
+  if (tab) tab.style.display = 'none';
+  if (drawer) drawer.style.display = 'none';
+}
+
 function toggleSwarmOutputDrawer(force) {
   const el = document.getElementById('swarm-out-drawer');
   const tab = document.getElementById('swarm-out-tab');
   const open = typeof force === 'boolean' ? force : (el.style.display !== 'flex');
   el.style.display = open ? 'flex' : 'none';
-  if (tab && swarmDrawerFile.content) tab.style.display = open ? 'none' : 'block';
+  if (tab) tab.style.display = (!open && swarmDrawerFile.content) ? 'block' : 'none';
 }
 
 function populateSwarmOutputDrawer(title, text) {
@@ -199,17 +214,22 @@ function populateSwarmOutputDrawer(title, text) {
     code: m[2].trimEnd()
   }));
 
-  let picked = blocks.find(b => b.lang === 'html' || b.lang === 'svg' || b.code.includes('<!DOCTYPE html>'))
-    || blocks.find(b => b.lang && b.lang !== 'text' && b.lang !== 'txt')
+  const looksHtml = b => b.lang === 'html' || /<!doctype html/i.test(b.code);
+  const looksSvg = b => b.lang === 'svg' || /<svg[\s\S]*?<\/svg>/i.test(b.code);
+
+  const picked = blocks.find(b => looksHtml(b) || looksSvg(b))
+    || blocks.find(b => b.lang && !['text', 'txt', 'plaintext'].includes(b.lang))
     || blocks[0];
 
-  const hasRawMarkup = !picked && ((text || '').includes('<!DOCTYPE html>') || /<svg[\s\S]*?<\/svg>/i.test(text || ''));
+  const hasRawMarkup = !picked && (/<!doctype html/i.test(text || '') || /<svg[\s\S]*?<\/svg>/i.test(text || ''));
   if (!picked && !hasRawMarkup) {
-    if (tab) tab.style.display = 'none';
+    resetSwarmOutputDrawer();
     return;
   }
 
-  const rawLang = picked ? (picked.lang || 'txt') : 'html';
+  const rawLang = picked
+    ? (picked.lang || (looksHtml(picked) ? 'html' : (looksSvg(picked) ? 'svg' : 'txt')))
+    : (/<!doctype html/i.test(text || '') ? 'html' : 'svg');
   const code = picked ? picked.code : text;
   const ext = LANG_EXT_MAP[rawLang] || (rawLang ? rawLang.replace(/[^a-z0-9]/g, '') : 'txt') || 'txt';
   swarmDrawerFile = { name: `ordix_swarm.${ext}`, content: code };
@@ -218,10 +238,10 @@ function populateSwarmOutputDrawer(title, text) {
   document.getElementById('sod-title').textContent = `${title} • ${swarmDrawerFile.name}`;
   document.getElementById('sod-code').textContent = code;
   const prev = document.getElementById('sod-preview');
-  if (ext === 'html' || code.includes('<!DOCTYPE html>')) {
+  if (ext === 'html' || /<!doctype html/i.test(code)) {
     prev.innerHTML = `<iframe class="html-preview" style="height:100%;margin:0;" sandbox="allow-scripts" src="data:text/html;charset=utf-8;base64,${toBase64Utf8(code)}"></iframe>`;
   } else if (ext === 'svg') {
-    prev.innerHTML = `<div style="background:#fff;padding:10px;border-radius:6px;text-align:center;"><img src="data:image/svg+xml;charset=utf-8;base64,${toBase64Utf8(code)}" style="max-width:100%;max-height:100%;"></div>`;
+    prev.innerHTML = `<div style="background:#fff;padding:10px;border-radius:6px;text-align:center;"><img src="data:image/svg+xml;charset=utf-8;base64,${toBase64Utf8(code)}" alt="SVG Preview" style="max-width:100%;max-height:100%;"></div>`;
   } else {
     prev.innerHTML = `<div style="white-space:pre-wrap;font-size:12.5px;">${escapeHtml(text)}</div>`;
   }
@@ -301,6 +321,7 @@ async function deleteSession(id) {
         currentChat = null;
         document.getElementById('chat-feed').innerHTML = WELCOME_HTML;
         updateChatTokenHud(0, 0);
+        resetSwarmOutputDrawer();
       }
     }
     renderHistory();
@@ -317,6 +338,7 @@ async function clearAllSessions() {
     sessions = []; currentChat = null;
     document.getElementById('chat-feed').innerHTML = WELCOME_HTML;
     updateChatTokenHud(0, 0);
+    resetSwarmOutputDrawer();
     renderHistory();
     renderSwarmBoard();
   } catch (e) {}
@@ -327,6 +349,7 @@ async function newSession() {
   localStorage.setItem('ordix_active_chat_id', currentChat.id);
   document.getElementById('chat-feed').innerHTML = '';
   updateChatTokenHud(0, 0);
+  resetSwarmOutputDrawer();
   await persistChatObj(currentChat);
   renderSwarmBoard();
 }
@@ -525,7 +548,7 @@ function detectArtifacts(text, userPrompt) {
   }
 
   if (blockIdx === 0) {
-    const unclosed = text.match(/```([A-Za-z0-9_+\-#.]*)\r?\n([\s\S]+)\$/);
+    const unclosed = text.match(/```([A-Za-z0-9_+\-#.]*)\r?\n([\s\S]+)$/);
     if (unclosed && unclosed[2].trim()) {
       blockIdx++;
       const rawLang = (unclosed[1] || '').trim().toLowerCase();
@@ -562,6 +585,7 @@ async function handleSlashCommand(cmdText) {
     if (currentChat) {
       currentChat.messages = []; currentChat.tokens = 0;
       updateChatTokenHud(0, 0);
+      resetSwarmOutputDrawer();
       await persistChatObj(currentChat);
       renderSwarmBoard();
     }
