@@ -15,6 +15,26 @@ HOME_HTML = r"""<!DOCTYPE html>
     --pink: #ff2a85;
     --green: #3ddc84;
   }
+  :root {
+    --surface-deep: #14161b;
+    --logic-accent: #00d4ff;
+    --wire-flow: #38bdf8;
+  }
+  [data-theme="light"] {
+    --bg: #f4f6fa;
+    --panel: #ffffff;
+    --card: #edf1f7;
+    --surface-deep: #e2e8f2;
+    --border: #cbd5e1;
+    --text: #0f172a;
+    --muted: #475569;
+    --orange: #2563eb;
+    --pink: #1e3a8a;
+    --logic-accent: #e11d74;
+    --green: #15803d;
+    --wire-flow: #2563eb;
+  }
+
   * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, sans-serif; user-select: none; }
   body { margin: 0; background: var(--bg); color: var(--text); height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
 
@@ -22,6 +42,62 @@ HOME_HTML = r"""<!DOCTYPE html>
     height: 54px; background: var(--panel); border-bottom: 1px solid var(--border);
     display: flex; align-items: center; justify-content: space-between; padding: 0 20px; position: relative;
   }
+  .node.working {
+    border-color: var(--orange) !important;
+    animation: ordixWorkPulse 1.1s ease-in-out infinite;
+  }
+  .node.done-glow {
+    border-color: var(--green) !important;
+    box-shadow: 0 0 18px rgba(61, 220, 132, 0.38);
+  }
+  .node.err-glow {
+    border-color: var(--pink) !important;
+    box-shadow: 0 0 18px rgba(255, 42, 133, 0.45);
+  }
+  @keyframes ordixWorkPulse {
+    0%, 100% { box-shadow: 0 0 8px rgba(255, 107, 26, 0.35); }
+    50%      { box-shadow: 0 0 24px rgba(255, 107, 26, 0.78); }
+  }
+  .work-wave {
+    font-size: 10px; font-family: Consolas, monospace; font-weight: 800;
+    color: var(--orange); letter-spacing: 0.6px; margin-bottom: 4px;
+  }
+  .toll-badge {
+    display: flex; align-items: center; justify-content: center;
+    width: 44px; height: 44px; border-radius: 50%; margin: 4px auto 6px;
+    border: 2px solid var(--logic-accent); background: var(--surface-deep);
+    font-family: Consolas, monospace; font-weight: 800; font-size: 13px; color: var(--logic-accent);
+  }
+  .wire-path.transferring {
+    stroke: var(--wire-flow) !important;
+    stroke-width: 3.5;
+    stroke-dasharray: 2 10;
+    stroke-linecap: round;
+    animation: wireDotsMove 0.55s linear infinite;
+    filter: drop-shadow(0 0 6px var(--wire-flow));
+  }
+  @keyframes wireDotsMove {
+    from { stroke-dashoffset: 24; }
+    to   { stroke-dashoffset: 0; }
+  }
+  .home-chat-drawer {
+    display: flex; flex-direction: column; background: var(--panel);
+    border-top: 1px solid var(--border); height: 155px; min-height: 48px; max-height: 70vh;
+  }
+  .chat-resize-bar {
+    height: 8px; cursor: ns-resize; background: var(--surface-deep);
+    display: flex; align-items: center; justify-content: center; border-bottom: 1px solid var(--border);
+  }
+  .chat-resize-bar::after { content: ""; width: 46px; height: 3px; border-radius: 99px; background: var(--border); }
+  .chat-resize-bar:hover::after { background: var(--orange); }
+  .home-chat-feed {
+    flex: 1; overflow-y: auto; padding: 8px 16px; display: flex; flex-direction: column; gap: 6px;
+    font-size: 12.5px; user-select: text;
+  }
+  .hc-msg { padding: 6px 10px; border-radius: 7px; border: 1px solid var(--border); max-width: 85%; white-space: pre-wrap; word-break: break-word; }
+  .hc-msg.user { align-self: flex-end; border-color: var(--orange); background: rgba(255,107,26,0.12); }
+  .hc-msg.bot  { align-self: flex-start; background: var(--card); }
+
   .modal-backdrop {
     display: none; position: fixed; inset: 0; z-index: 100;
     background: rgba(0, 0, 0, 0.72); align-items: center; justify-content: center;
@@ -41,7 +117,7 @@ HOME_HTML = r"""<!DOCTYPE html>
     color: var(--bg); background: var(--pink); padding: 1px 5px; border-radius: 4px;
   }
   .clone-btn {
-    background: #15171c; border: 1px solid var(--border); color: var(--muted);
+    background: var(--surface-deep); border: 1px solid var(--border); color: var(--muted);
     font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 5px; cursor: pointer; white-space: nowrap;
   }
   .clone-btn:hover { border-color: var(--pink); color: var(--pink); }
@@ -58,7 +134,7 @@ HOME_HTML = r"""<!DOCTYPE html>
   }
   .nick-edit-btn:hover { border-color: var(--orange); color: var(--orange); }
   .nick-inp {
-    width: 155px; background: #14161b; border: 1px solid var(--orange); color: var(--text);
+    width: 155px; background: var(--surface-deep); border: 1px solid var(--orange); color: var(--text);
     padding: 2px 6px; border-radius: 5px; font-size: 11px; font-family: Consolas, monospace;
     outline: none; user-select: text;
   }
@@ -70,7 +146,7 @@ HOME_HTML = r"""<!DOCTYPE html>
   .modal-body { padding: 14px 16px; overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 12px; user-select: text; }
   .dl-row { display: flex; gap: 8px; }
   .dl-row input {
-    flex: 1; background: #14161b; border: 1px solid var(--border); color: var(--text);
+    flex: 1; background: var(--surface-deep); border: 1px solid var(--border); color: var(--text);
     padding: 8px 11px; border-radius: 7px; font-family: Consolas, monospace; font-size: 12px; outline: none;
   }
   .dl-row input:focus { border-color: var(--orange); }
@@ -81,7 +157,7 @@ HOME_HTML = r"""<!DOCTYPE html>
   .file-list { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 6px; }
   .file-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-family: Consolas, monospace; font-size: 11.5px; }
   .dl-jobs-bar {
-    border-top: 1px solid var(--border); background: #14161b; padding: 10px 16px;
+    border-top: 1px solid var(--border); background: var(--surface-deep); padding: 10px 16px;
     display: flex; flex-direction: column; gap: 6px; max-height: 150px; overflow-y: auto;
   }
   .dl-prog-track { height: 6px; background: #262a33; border-radius: 999px; overflow: hidden; margin-top: 4px; }
@@ -117,7 +193,7 @@ HOME_HTML = r"""<!DOCTYPE html>
 
   main { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
   .toolbar {
-    height: 42px; background: #15171c; border-bottom: 1px solid var(--border);
+    height: 42px; background: var(--surface-deep); border-bottom: 1px solid var(--border);
     display: flex; align-items: center; justify-content: space-between; padding: 0 16px; font-size: 12px; color: var(--muted);
   }
   .btn-sm {
@@ -185,7 +261,7 @@ HOME_HTML = r"""<!DOCTYPE html>
   .zoom-btn:hover { border-color: var(--orange); color: var(--orange); }
   .ctx-pill {
     font-size: 10px; font-family: Consolas, monospace; font-weight: 700;
-    background: #15171c; border: 1px solid var(--border); color: var(--muted);
+    background: var(--surface-deep); border: 1px solid var(--border); color: var(--muted);
     padding: 1px 6px; border-radius: 999px;
   }
 
@@ -209,14 +285,14 @@ HOME_HTML = r"""<!DOCTYPE html>
   .node-sub.is-live { color: var(--green); }
   .node-sub.is-err { color: var(--pink); }
   .pwr-btn {
-    background: #15171c; border: 1px solid var(--border); color: var(--text);
+    background: var(--surface-deep); border: 1px solid var(--border); color: var(--text);
     font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 5px; cursor: pointer; white-space: nowrap;
   }
   .pwr-btn:hover { border-color: var(--orange); color: var(--orange); }
   .node-paths { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 4px; }
   .mini-path {
     font-size: 10px; font-family: Consolas, monospace; font-weight: 700;
-    background: #15171c; border: 1px solid var(--orange); color: var(--orange);
+    background: var(--surface-deep); border: 1px solid var(--orange); color: var(--orange);
     padding: 1px 6px; border-radius: 999px;
   }
   .node-del {
@@ -236,7 +312,7 @@ HOME_HTML = r"""<!DOCTYPE html>
   .port.out { right: -8px; }
 
   #output-drawer {
-    max-height: 165px; overflow-y: auto; background: #14161b; border-top: 1px solid var(--border);
+    max-height: 165px; overflow-y: auto; background: var(--surface-deep); border-top: 1px solid var(--border);
     padding: 10px 16px; font-family: Consolas, monospace; font-size: 12px; color: var(--text);
     display: none; user-select: text; white-space: pre-wrap; word-break: break-word;
   }
@@ -253,12 +329,12 @@ HOME_HTML = r"""<!DOCTYPE html>
   .nodes-menu-wrap { position: relative; }
   .nodes-dropdown {
     display: none; position: absolute; right: 0; top: 34px; width: 250px; max-height: 320px;
-    background: var(--panel); border: 1.5px solid #00d4ff; border-radius: 9px;
+    background: var(--panel); border: 1.5px solid var(--logic-accent); border-radius: 9px;
     box-shadow: 0 12px 28px rgba(0,0,0,0.7); z-index: 40; flex-direction: column; overflow: hidden;
   }
   .nodes-dropdown.open { display: flex; }
   .nodes-search {
-    width: 100%; background: #14161b; border: none; border-bottom: 1px solid var(--border);
+    width: 100%; background: var(--surface-deep); border: none; border-bottom: 1px solid var(--border);
     color: var(--text); padding: 8px 10px; font-size: 12px; font-family: Consolas, monospace;
     outline: none; user-select: text;
   }
@@ -267,24 +343,24 @@ HOME_HTML = r"""<!DOCTYPE html>
     background: var(--card); border: 1px solid var(--border); border-radius: 7px; padding: 8px 10px;
     cursor: pointer; text-align: left; color: var(--text); transition: 0.12s;
   }
-  .node-menu-item:hover { border-color: #00d4ff; background: rgba(0, 212, 255, 0.08); }
-  .node-menu-item .nm-title { font-size: 12.5px; font-weight: 800; color: #00d4ff; }
+  .node-menu-item:hover { border-color: var(--logic-accent); background: rgba(0, 212, 255, 0.08); }
+  .node-menu-item .nm-title { font-size: 12.5px; font-weight: 800; color: var(--logic-accent); }
   .node-menu-item .nm-desc { font-size: 10.5px; color: var(--muted); margin-top: 2px; line-height: 1.3; }
 
   /* Logic Node Card Styling */
-  .node.logic-node { border-color: #00d4ff; box-shadow: 0 8px 22px rgba(0, 212, 255, 0.14); }
-  .node.logic-node .node-tag { color: #00d4ff; background: rgba(0, 212, 255, 0.14); }
-  .node.logic-node .port { border-color: #00d4ff; }
+  .node.logic-node { border-color: var(--logic-accent); box-shadow: 0 8px 22px rgba(0, 212, 255, 0.14); }
+  .node.logic-node .node-tag { color: var(--logic-accent); background: rgba(0, 212, 255, 0.14); }
+  .node.logic-node .port { border-color: var(--logic-accent); }
   .logic-pill {
     font-size: 10px; font-family: Consolas, monospace; font-weight: 700;
-    background: #15171c; border: 1px solid #00d4ff; color: #00d4ff;
+    background: var(--surface-deep); border: 1px solid var(--logic-accent); color: var(--logic-accent);
     padding: 1px 6px; border-radius: 999px;
   }
 
   /* Right-Click Context Menu */
   .ctx-menu {
     display: none; position: fixed; z-index: 120; min-width: 190px;
-    background: var(--panel); border: 1.5px solid #00d4ff; border-radius: 8px;
+    background: var(--panel); border: 1.5px solid var(--logic-accent); border-radius: 8px;
     padding: 5px; box-shadow: 0 12px 28px rgba(0,0,0,0.75); flex-direction: column; gap: 3px;
   }
   .ctx-menu.open { display: flex; }
@@ -292,24 +368,24 @@ HOME_HTML = r"""<!DOCTYPE html>
     background: transparent; border: none; color: var(--text); text-align: left;
     padding: 6px 10px; border-radius: 5px; font-size: 12px; font-weight: 600; cursor: pointer;
   }
-  .ctx-item:hover { background: var(--card); color: #00d4ff; }
+  .ctx-item:hover { background: var(--card); color: var(--logic-accent); }
   .ctx-item.danger:hover { color: var(--pink); }
 
   /* Log & Ledger Inspector Split Layout */
   .logic-split { display: flex; gap: 12px; flex: 1; min-height: 290px; overflow: hidden; }
   .logic-main { flex: 1; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
   .commits-drawer {
-    width: 245px; background: #14161b; border: 1px solid var(--border); border-radius: 8px;
+    width: 245px; background: var(--surface-deep); border: 1px solid var(--border); border-radius: 8px;
     padding: 8px; overflow-y: auto; display: none; flex-direction: column; gap: 7px;
   }
   .commits-drawer.open { display: flex; }
   .commit-item {
-    background: var(--card); border: 1px solid var(--border); border-left: 3px solid #00d4ff;
+    background: var(--card); border: 1px solid var(--border); border-left: 3px solid var(--logic-accent);
     border-radius: 6px; padding: 6px 8px; font-family: Consolas, monospace; font-size: 11px;
   }
   .pager-bar {
     display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
-    background: #14161b; border: 1px solid var(--border); border-radius: 7px; padding: 6px 10px;
+    background: var(--surface-deep); border: 1px solid var(--border); border-radius: 7px; padding: 6px 10px;
     font-family: Consolas, monospace; font-size: 11px;
   }
   .ledger-row {
@@ -349,7 +425,7 @@ HOME_HTML = r"""<!DOCTYPE html>
          <button class="btn-sm" onclick="clearDemoNodes()">Clear Demo</button>
          <button class="btn-sm" onclick="clearWires()">Clear Wires</button>
          <div class="nodes-menu-wrap">
-          <button class="btn-sm" style="border-color:#00d4ff;color:#00d4ff;" onclick="toggleNodesMenu(event)">❖ Nodes ▾</button>
+          <button class="btn-sm" style="border-color:var(--logic-accent);color:var(--logic-accent);" onclick="toggleNodesMenu(event)">❖ Nodes ▾</button>
           <div class="nodes-dropdown" id="nodes-dropdown" onclick="event.stopPropagation()">
             <input class="nodes-search" id="nodes-search-inp" placeholder="Search logic nodes..." oninput="renderNodesMenu(this.value)">
             <div class="nodes-list" id="nodes-menu-list"></div>
@@ -370,11 +446,15 @@ HOME_HTML = r"""<!DOCTYPE html>
       </div>
     </div>
 
-    <div id="output-drawer"></div>
-    <div class="io-bar">
-      <span style="color:var(--orange);font-weight:800;font-size:12px;">INP #1</span>
-      <input id="pipe-input" placeholder="Enter prompt to flow through wired model pipeline..." onkeydown="if(event.key==='Enter') runPipeline()">
-      <button class="btn-run" id="run-btn" onclick="runPipeline()">RUN PIPELINE ▶</button>
+    <div class="home-chat-drawer" id="home-chat-drawer">
+      <div class="chat-resize-bar" id="home-chat-resizer" title="Drag up to expand mirrored chat"></div>
+      <div class="home-chat-feed" id="home-chat-feed"></div>
+      <div class="io-bar" style="border-top:1px solid var(--border);">
+        <span id="home-run-status" style="color:var(--orange);font-weight:800;font-size:11.5px;font-family:Consolas,monospace;">READY</span>
+        <input id="pipe-input" placeholder="Send prompt to live pipeline (mirrors Chat tab)..." onkeydown="if(event.key==='Enter') runPipeline()">
+        <button class="btn-sm" id="home-stop-btn" style="display:none;border-color:var(--pink);color:var(--pink);" onclick="fetch('/api/runs/stop',{method:'POST'})">⚡ Stop</button>
+        <button class="btn-run" id="run-btn" onclick="runPipeline()">RUN ▶</button>
+      </div>
     </div>
   </main>
 </div>
@@ -407,10 +487,10 @@ HOME_HTML = r"""<!DOCTYPE html>
 <div class="ctx-menu" id="node-ctx-menu"></div>
 
 <div class="modal-backdrop" id="logic-modal" onclick="if(event.target===this) closeLogicModal()">
-  <div class="modal-box" style="width:840px; border-color:#00d4ff;">
+  <div class="modal-box" style="width:840px; border-color:var(--logic-accent);">
     <div class="modal-hdr">
       <div style="display:flex; align-items:center; gap:8px;">
-        <span id="lm-title" style="font-weight:800; color:#00d4ff;">Logic Node Inspector</span>
+        <span id="lm-title" style="font-weight:800; color:var(--logic-accent);">Logic Node Inspector</span>
         <span class="stat-pill" id="lm-store-pill">store</span>
       </div>
       <div style="display:flex; align-items:center; gap:6px;">
@@ -439,7 +519,7 @@ HOME_HTML = r"""<!DOCTYPE html>
       <div class="pager-bar" id="lm-pager-bar" style="display:none;"></div>
     </div>
 
-    <div class="modal-hdr" style="border-top:1px solid var(--border); border-bottom:none;">
+    <div id="lm-footer" class="modal-hdr" style="border-top:1px solid var(--border); border-bottom:none;">
       <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
         <button class="btn-sm" onclick="cloneActiveLogicNode()">⧉ Create Clone</button>
         <button class="btn-sm" id="lm-persist-btn" onclick="cycleLogicPersistent()">Persistent: OFF</button>
@@ -455,6 +535,12 @@ HOME_HTML = r"""<!DOCTYPE html>
 
 
 <script>
+let wireStyle = 'swirly';
+let liveRun = { status: 'idle', node_status: {}, node_outputs: {}, active_edges: [], toll_progress: {} };
+let lastVisualRunSig = '';
+let lastLoadedHomeChatId = '';
+let activeHomeChatId = localStorage.getItem('ordix_active_chat_id') || '';
+let tollSelectedIn = null;
 let state = { nodes: [], edges: [] };
 let draggingNode = null, dragOffX = 0, dragOffY = 0;
 let wiringFrom = null, mousePos = { x: 0, y: 0 };
@@ -473,6 +559,18 @@ const nodeElMap = new Map();
 const wrap = document.getElementById('canvas-wrap');
 const viewport = document.getElementById('viewport');
 const svg = document.getElementById('wires');
+
+async function applySavedAppearance() {
+  try {
+    const r = await fetch('/api/settings');
+    if (!r.ok) return {};
+    const d = await r.json();
+    const s = d.settings || {};
+    document.documentElement.dataset.theme = s.theme === 'light' ? 'light' : 'dark';
+    return s;
+  } catch (e) { return {}; }
+}
+
 
 function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -714,39 +812,60 @@ function renderNodes() {
     if (n.kind === 'logic') {
       const cfg = n.config || {};
       const ltype = n.logic_type || 'log';
-      const icon = ltype === 'ledger' ? '☑' : '📄';
+      const icon = ltype === 'toll' ? '⦸' : (ltype === 'ledger' ? '☑' : '📄');
       const persistOn = ltype === 'ledger' ? (cfg.persistent && cfg.persistent !== 'off') : Boolean(cfg.persistent);
+      const tollQ = ltype === 'toll' ? state.edges.filter(e => e.to === n.id).length : 0;
+      const tollN = ltype === 'toll' ? ((liveRun.toll_progress || {})[n.id]?.n || 0) : 0;
+      const bodyHtml = ltype === 'toll'
+        ? `<div class="toll-badge" title="Finished / Total Inputs">${tollN}/${tollQ}</div>
+           <div class="node-sub" style="text-align:center;">Right-click to wire routing</div>`
+        : `<div class="node-sub" style="margin-bottom:6px;">${escapeHtml(cfg.prompt ? cfg.prompt.slice(0, 56) : (ltype === 'ledger' ? 'Connectors & Checkpoints' : 'Rolling 2k–4k Window Log'))}</div>
+           <div class="node-paths">
+             <span class="logic-pill">${persistOn ? '● Persistent' : '○ Per-Run'}</span>
+             ${ltype === 'log' ? `<span class="ctx-pill">${Math.round(((cfg.window || {}).max_tokens || 3000) / 1000 * 10) / 10}k win</span>` : ''}
+           </div>`;
+
       const el = document.createElement('div');
       el.className = 'node logic-node';
       el.style.left = n.x + 'px';
       el.style.top = n.y + 'px';
       el.innerHTML = `
-        <div class="port in" title="Wire IN to write to this ${escapeHtml(ltype)}"></div>
+        <div class="port in" title="Wire IN to this ${escapeHtml(ltype)}"></div>
         <div class="node-hdr">
           <div style="display:flex; align-items:center; gap:5px;">
             <span class="node-tag">${icon} LOGIC • ${escapeHtml(ltype.toUpperCase())}</span>
             ${n.is_clone ? '<span class="clone-badge">SHARED .MD</span>' : ''}
           </div>
           <div style="display:flex; align-items:center; gap:4px;">
-            <button class="clone-btn" title="Clone (shares same .md file)">⧉</button>
-            <button class="pwr-btn" title="Open Inspector">↗ Open</button>
+            ${ltype === 'toll' ? '' : '<button class="clone-btn" title="Clone (shares same .md file)">⧉</button>'}
+            <button class="pwr-btn" title="${ltype === 'toll' ? 'Open Patchbay' : 'Open Inspector'}">↗ Open</button>
             <button class="node-del" title="Remove node">×</button>
           </div>
         </div>
         <div class="node-title">${escapeHtml(n.nickname || n.title || ltype.toUpperCase())}</div>
-        <div class="node-sub" style="margin-bottom:6px;">${escapeHtml(cfg.prompt ? cfg.prompt.slice(0, 56) : (ltype === 'ledger' ? 'Connectors & Checkpoints' : 'Rolling 2k–4k Window Log'))}</div>
-        <div class="node-paths">
-          <span class="logic-pill">${persistOn ? '● Persistent' : '○ Per-Run'}</span>
-          ${ltype === 'log' ? `<span class="ctx-pill">${Math.round(((cfg.window || {}).max_tokens || 3000) / 1000 * 10) / 10}k win</span>` : ''}
-        </div>
-        <div class="port out" title="Wire OUT to inject into downstream model"></div>
+        ${bodyHtml}
+        <div class="port out" title="Wire OUT to downstream model"></div>
       `;
 
-      el.querySelector('.clone-btn').addEventListener('click', e => { e.stopPropagation(); spawnLogicNode(ltype, n.id); });
-      el.querySelector('.pwr-btn').addEventListener('click', e => { e.stopPropagation(); openLogicInspector(n.id); });
+      const lClone = el.querySelector('.clone-btn');
+      if (lClone) lClone.addEventListener('click', e => { e.stopPropagation(); spawnLogicNode(ltype, n.id); });
+      el.querySelector('.pwr-btn').addEventListener('click', e => {
+        e.stopPropagation();
+        if (ltype === 'toll') openTollPatchbay(n.id);
+        else openLogicInspector(n.id);
+      });
       el.querySelector('.node-del').addEventListener('click', e => { e.stopPropagation(); removeNode(n.id); });
-      el.addEventListener('dblclick', e => { e.stopPropagation(); openLogicInspector(n.id); });
-      el.addEventListener('contextmenu', e => { e.preventDefault(); e.stopPropagation(); openLogicContextMenu(e, n.id); });
+      el.addEventListener('dblclick', e => {
+        e.stopPropagation();
+        if (ltype === 'toll') openTollPatchbay(n.id);
+        else openLogicInspector(n.id);
+      });
+      el.addEventListener('contextmenu', e => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (ltype === 'toll') openTollPatchbay(n.id);
+        else openLogicContextMenu(e, n.id);
+      });
       el.addEventListener('mousedown', e => {
         if (e.button !== 0 || e.target.closest('.port, button')) return;
         e.stopPropagation();
@@ -770,6 +889,7 @@ function renderNodes() {
       return;
     }
 
+
     const isLive = n.live !== false;
     const isErr = typeof n.sub === 'string' && n.sub.startsWith('ERR');
     const steps = stepMap[n.id];
@@ -778,7 +898,11 @@ function renderNodes() {
     const label = getNodeLabel(n);
 
     const el = document.createElement('div');
-    el.className = 'node' + (isLive ? '' : ' standby') + (runningNodeId === n.id ? ' running' : '');
+    const runSt = (liveRun.node_status || {})[n.id];
+    el.className = 'node'
+      + (isLive ? '' : ' standby')
+      + (runSt === 'working' ? ' working' : (runSt === 'done' ? ' done-glow' : (runSt === 'error' ? ' err-glow' : '')));
+
     el.style.left = n.x + 'px';
     el.style.top = n.y + 'px';
     el.innerHTML = `
@@ -798,6 +922,7 @@ function renderNodes() {
         ${label ? `<span class="nick-tag" title="Pipeline nickname">${escapeHtml(label)}</span>` : ''}
         <button class="nick-edit-btn" title="Set pipeline nickname">${label ? '✎' : '✎ Nickname'}</button>
       </div>
+      ${runSt === 'working' ? '<div class="work-wave">〰 working...</div>' : ''}
       <div class="node-title">${escapeHtml(n.title || '')}</div>
       <div class="node-sub-row">
         <span class="node-sub ${isLive ? 'is-live' : (isErr ? 'is-err' : '')}">${isLive ? '●' : '○'} ${escapeHtml(n.sub || (isLive ? 'LIVE' : 'STANDBY'))}</span>
@@ -823,7 +948,14 @@ function renderNodes() {
 
     const pwrBtn = el.querySelector('.pwr-btn');
     if (pwrBtn) pwrBtn.addEventListener('click', e => { e.stopPropagation(); toggleModel(n.id); });
+    
+    el.addEventListener('contextmenu', e => {
+      e.preventDefault();
+      e.stopPropagation();
+      openNodeOutputModal(n.id);
+    });
 
+    
     el.addEventListener('mousedown', e => {
       if (
         e.button !== 0 ||
@@ -913,6 +1045,16 @@ function renderWires() {
       d = `M ${x1} ${y1} C ${x1 + 48} ${topY - arcLift}, ${x2 - 48} ${topY - arcLift}, ${x2} ${y2}`;
       mx = a.offsetLeft + a.offsetWidth / 2;
       my = topY - arcLift + 14;
+    } else if (wireStyle === 'boxy') {
+      if (x2 >= x1 + 24) {
+        const midX = Math.round((x1 + x2) / 2);
+        d = `M ${x1} ${y1} L ${midX} ${y1} L ${midX} ${y2} L ${x2} ${y2}`;
+        mx = midX; my = (y1 + y2) / 2;
+      } else {
+        const detY = Math.min(a.offsetTop, b.offsetTop) - 28;
+        d = `M ${x1} ${y1} L ${x1 + 24} ${y1} L ${x1 + 24} ${detY} L ${x2 - 24} ${detY} L ${x2 - 24} ${y2} L ${x2} ${y2}`;
+        mx = (x1 + x2) / 2; my = detY;
+      }
     } else {
       const dx = Math.max(50, Math.abs(x2 - x1) * 0.5);
       d = `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`;
@@ -920,9 +1062,11 @@ function renderWires() {
       my = (y1 + y2) / 2;
     }
     const label = escapeHtml(ed.id || String(idx + 1));
+    const isMoving = (liveRun.active_edges || []).includes(String(ed.id));
 
     paths += `<path class="wire-hit" fill="none" d="${d}" onclick="removeEdge(${idx})"></path>`;
-    paths += `<path class="wire-path" fill="none" style="stroke:url(#${gid});" d="${d}" onclick="removeEdge(${idx})"></path>`;
+    paths += `<path class="wire-path ${isMoving ? 'transferring' : ''}" fill="none" style="${isMoving ? '' : `stroke:url(#${gid});`}" d="${d}" onclick="removeEdge(${idx})"></path>`;
+
     paths += `<circle class="wire-label-bg" cx="${mx}" cy="${my}" r="11" onclick="removeEdge(${idx})"></circle>`;
     paths += `<text class="wire-label-txt" x="${mx}" y="${my}">${label}</text>`;
   });
@@ -1142,63 +1286,192 @@ async function execStep(payloadObj) {
   return await resp.json();
 }
 
-async function runPipeline() {
-  if (isRunningPipeline) return;
-  const inp = document.getElementById('pipe-input').value.trim();
-  if (!inp) return;
-
-  isRunningPipeline = true;
-  const runBtn = document.getElementById('run-btn');
-  if (runBtn) { runBtn.disabled = true; runBtn.textContent = 'RUNNING...'; }
-
-  const drawer = document.getElementById('output-drawer');
-  drawer.style.display = 'block';
-  drawer.innerHTML = `<span style="color:var(--orange)">▶ Starting pipeline:</span> "${escapeHtml(inp)}"\n`;
-
-  try {
-    const pRes = await fetch('/api/logic/plan', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ reset: true })
-    });
-    const pData = await pRes.json();
-    const steps = (pData.plan && pData.plan.steps) || [];
-    const stepOutputs = {};
-
-    if (!steps.length) {
-      drawer.innerHTML += `<span style="color:var(--muted)">No model nodes wired or available on canvas.</span>\n`;
-    }
-    for (const step of steps) {
-      const node = step.node;
-      setRunningNode(node.id);
-      const role = getNodeBrain(node);
-      const tag = getNodeLabel(node) ? `${getNodeLabel(node)} (${node.title})` : node.title;
-      const inParts = (step.in_step_ids || []).map(id => stepOutputs[id]).filter(Boolean);
-      const stepPrompt = inParts.length ? inParts.join('\n\n') : inp;
-
-      const res = await execStep({
-        node,
-        prompt: stepPrompt,
-        role,
-        next_node: step.next_node,
-        read_logic_ids: step.read_logic_ids,
-        write_logic_ids: step.write_logic_ids
-      });
-      stepOutputs[step.step_id] = res.output || '';
-      if (res.vram_note) drawer.innerHTML += `<span style="color:var(--green)">[VRAM / LOGIC] ${escapeHtml(res.vram_note)}</span>\n`;
-      drawer.innerHTML += `<span style="color:var(--pink)">[${escapeHtml(step.label)} • ${escapeHtml(tag)}${role ? ' • Brain: ' + escapeHtml(role) : ''}]</span> → ${escapeHtml(res.output || '')}\n`;
-      drawer.scrollTop = drawer.scrollHeight;
-    }
-  } catch (err) {
-    drawer.innerHTML += `<span style="color:var(--pink)">[Pipeline Error] ${escapeHtml(err && err.message ? err.message : err)}</span>\n`;
-    drawer.scrollTop = drawer.scrollHeight;
-  } finally {
-    setRunningNode(null);
-    isRunningPipeline = false;
-    if (runBtn) { runBtn.disabled = false; runBtn.textContent = 'RUN PIPELINE ▶'; }
-    await refreshAll(true);
-  }
+function openNodeOutputModal(nodeId) {
+  const n = state.nodes.find(x => x.id === nodeId);
+  if (!n) return;
+  const out = (liveRun.node_outputs || {})[nodeId] || '(No output recorded for this node in the current run yet.)';
+  document.getElementById('logic-modal').classList.add('open');
+  document.getElementById('lm-title').textContent = `📤 Current Output: ${getNodeLabel(n) || n.title}`;
+  document.getElementById('lm-store-pill').textContent = (liveRun.node_status || {})[nodeId] || 'idle';
+  document.getElementById('lm-prompt-box').style.display = 'none';
+  document.getElementById('lm-prompt-toggle').style.display = 'none';
+  document.getElementById('lm-commits-toggle').style.display = 'none';
+  document.getElementById('lm-pager-bar').style.display = 'none';
+  document.getElementById('lm-footer').style.display = 'none';
+  document.getElementById('lm-content-area').innerHTML =
+    `<pre style="margin:0;flex:1;overflow:auto;background:var(--surface-deep);border:1px solid var(--border);border-radius:8px;padding:12px;font-family:Consolas,monospace;font-size:12px;white-space:pre-wrap;">${escapeHtml(out)}</pre>`;
 }
+
+function openTollPatchbay(nodeId) {
+  activeLogicNodeId = nodeId;
+  tollSelectedIn = null;
+  document.getElementById('logic-modal').classList.add('open');
+  document.getElementById('lm-prompt-box').style.display = 'none';
+  document.getElementById('lm-prompt-toggle').style.display = 'none';
+  document.getElementById('lm-commits-toggle').style.display = 'none';
+  document.getElementById('lm-pager-bar').style.display = 'none';
+  document.getElementById('lm-footer').style.display = 'none';
+  renderTollPatchbay();
+}
+
+function renderTollPatchbay() {
+  const node = state.nodes.find(n => n.id === activeLogicNodeId);
+  if (!node) return;
+  const routes = (node.config && node.config.routes) || {};
+  const inNodes = state.edges.filter(e => e.to === node.id).map(e => state.nodes.find(n => n.id === e.from)).filter(Boolean);
+  const outNodes = state.edges.filter(e => e.from === node.id).map(e => state.nodes.find(n => n.id === e.to)).filter(Boolean);
+
+  document.getElementById('lm-title').textContent = `⦸ Toll Patchbay: ${node.nickname || 'Toll'}`;
+  document.getElementById('lm-store-pill').textContent = `${inNodes.length} IN → ${outNodes.length} OUT`;
+
+  const rowH = 44;
+  const svgH = Math.max(120, Math.max(inNodes.length, outNodes.length) * rowH + 20);
+  let wiresSvg = '';
+  inNodes.forEach((inN, i) => {
+    const targets = routes[inN.id] || [];
+    const y1 = i * rowH + 22;
+    outNodes.forEach((outN, j) => {
+      if (targets.includes(outN.id)) {
+        wiresSvg += `<line x1="0" y1="${y1}" x2="180" y2="${j * rowH + 22}" stroke="var(--logic-accent)" stroke-width="2.5" />`;
+      }
+    });
+  });
+
+  document.getElementById('lm-content-area').innerHTML = `
+    <div style="font-size:11.5px;color:var(--muted);">Click an <b>INPUT</b> node, then click an <b>OUTPUT</b> node to toggle a wire. Leave all unmapped to broadcast every input once <b>n = q</b>.</div>
+    <div style="display:grid;grid-template-columns:1fr 180px 1fr;gap:8px;align-items:start;margin-top:8px;">
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        <div style="font-size:11px;font-weight:800;color:var(--orange);">INPUTS (q = ${inNodes.length})</div>
+        ${inNodes.map(n => `
+          <button class="btn-sm" style="text-align:left;${tollSelectedIn === n.id ? 'border-color:var(--orange);color:var(--orange);' : ''}"
+            onclick="tollSelectedIn='${n.id}';renderTollPatchbay()">● ${escapeHtml(getNodeLabel(n) || n.title)}</button>
+        `).join('') || '<span style="font-size:11px;color:var(--muted);">Wire models into Toll IN</span>'}
+      </div>
+      <svg width="180" height="${svgH}" style="margin-top:20px;">${wiresSvg}</svg>
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        <div style="font-size:11px;font-weight:800;color:var(--green);">OUTPUTS (${outNodes.length})</div>
+        ${outNodes.map(n => `
+          <button class="btn-sm" style="text-align:left;" onclick="toggleTollRoute('${n.id}')">○ ${escapeHtml(getNodeLabel(n) || n.title)}</button>
+        `).join('') || '<span style="font-size:11px;color:var(--muted);">Wire models from Toll OUT</span>'}
+      </div>
+    </div>
+  `;
+}
+
+async function toggleTollRoute(outId) {
+  if (!tollSelectedIn) return;
+  const node = state.nodes.find(n => n.id === activeLogicNodeId);
+  if (!node) return;
+  const routes = JSON.parse(JSON.stringify((node.config && node.config.routes) || {}));
+  const cur = new Set(routes[tollSelectedIn] || []);
+  if (cur.has(outId)) cur.delete(outId); else cur.add(outId);
+  routes[tollSelectedIn] = [...cur];
+  await updateActiveLogic({ action: 'config', routes });
+  renderTollPatchbay();
+}
+
+async function loadMirroredHistory(force = false) {
+  const feed = document.getElementById('home-chat-feed');
+  if (!feed) return;
+  let cid = liveRun.chat_id || activeHomeChatId;
+  if (!cid) {
+    const r = await fetch('/api/chats');
+    const d = r.ok ? await r.json() : {};
+    cid = (d.chats && d.chats[0] && d.chats[0].id) || '';
+  }
+  if (!force && cid && cid === lastLoadedHomeChatId && feed.dataset.rendered === '1') return;
+  lastLoadedHomeChatId = cid;
+  let html = '';
+  if (cid) {
+    const r = await fetch('/api/chats/' + encodeURIComponent(cid));
+    const d = r.ok ? await r.json() : {};
+    ((d.chat && d.chat.messages) || []).slice(-6).forEach(m => {
+      html += `<div class="hc-msg ${m.role === 'user' ? 'user' : 'bot'}">${escapeHtml(m.text || '')}</div>`;
+    });
+  }
+  feed.innerHTML = html || '<div style="color:var(--muted);font-size:11.5px;">Mirrored chat ready — send a prompt below or from the Chat tab.</div>';
+  feed.dataset.rendered = '1';
+  feed.scrollTop = feed.scrollHeight;
+}
+
+function updateMirroredLiveBubble() {
+  const feed = document.getElementById('home-chat-feed');
+  if (!feed) return;
+  let liveWrap = document.getElementById('home-live-turn');
+  if (liveRun.status !== 'running') {
+    if (liveWrap) liveWrap.remove();
+    return;
+  }
+  if (!liveWrap) {
+    liveWrap = document.createElement('div');
+    liveWrap.id = 'home-live-turn';
+    liveWrap.style.cssText = 'display:flex;flex-direction:column;gap:6px;';
+    liveWrap.innerHTML = `
+      <div class="hc-msg user" id="home-live-u"></div>
+      <div class="hc-msg bot" id="home-live-b"></div>`;
+    feed.appendChild(liveWrap);
+  }
+  document.getElementById('home-live-u').textContent = liveRun.prompt || '';
+  document.getElementById('home-live-b').textContent = liveRun.current_output || liveRun.status_text || 'Working...';
+  feed.scrollTop = feed.scrollHeight;
+}
+
+function connectLiveRunStream() {
+  const es = new EventSource('/api/runs/stream');
+  es.onmessage = ev => {
+    try {
+      const prevStatus = liveRun.status;
+      liveRun = JSON.parse(ev.data);
+      const isBusy = liveRun.status === 'running';
+      document.getElementById('home-run-status').textContent = liveRun.status_text || 'READY';
+      document.getElementById('home-stop-btn').style.display = isBusy ? 'inline-block' : 'none';
+      document.getElementById('run-btn').disabled = isBusy;
+
+      // Only rebuild canvas DOM when node/wire/toll states actually change (keeps 60fps during token streaming)
+      const visSig = JSON.stringify([liveRun.node_status, liveRun.active_edges, liveRun.toll_progress]);
+      if (visSig !== lastVisualRunSig && !draggingNode && !wiringFrom) {
+        lastVisualRunSig = visSig;
+        renderNodes();
+      }
+      if (prevStatus === 'running' && !isBusy) {
+        loadMirroredHistory(true);
+        refreshAll(true);
+      } else {
+        loadMirroredHistory(false).then(updateMirroredLiveBubble);
+      }
+    } catch (e) {}
+  };
+}
+
+async function runPipeline() {
+  const inp = document.getElementById('pipe-input');
+  const text = inp.value.trim();
+  if (!text) return;
+  inp.value = '';
+  const chatId = activeHomeChatId || ('chat_' + Date.now());
+  activeHomeChatId = chatId;
+  localStorage.setItem('ordix_active_chat_id', chatId);
+  await fetch('/api/runs/start', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ prompt: text, chat_id: chatId })
+  });
+}
+
+(function initHomeChatResize() {
+  const bar = document.getElementById('home-chat-resizer');
+  const drawer = document.getElementById('home-chat-drawer');
+  let dragging = false, startY = 0, startH = 0;
+  bar.addEventListener('mousedown', e => { dragging = true; startY = e.clientY; startH = drawer.offsetHeight; e.preventDefault(); });
+  window.addEventListener('mousemove', e => {
+    if (!dragging) return;
+    drawer.style.height = Math.max(48, Math.min(window.innerHeight * 0.72, startH + (startY - e.clientY))) + 'px';
+  });
+  window.addEventListener('mouseup', () => { dragging = false; });
+})();
+
+applySavedAppearance().then(s => { wireStyle = s.wire_style || 'swirly'; renderWires(); });
+connectLiveRunStream();
 
 
 
@@ -1375,7 +1648,7 @@ function renderNodesMenu(q) {
   );
   list.innerHTML = items.length ? items.map(item => `
     <button class="node-menu-item" onclick="spawnLogicNode('${escapeHtml(item.logic_type)}')">
-      <div class="nm-title">${item.logic_type === 'ledger' ? '☑' : '📄'} ${escapeHtml(item.title)}</div>
+      <div class="nm-title">${item.logic_type === 'toll' ? '⦸' : (item.logic_type === 'ledger' ? '☑' : '📄')} ${escapeHtml(item.title)}</div>
       <div class="nm-desc">${escapeHtml(item.description || '')}</div>
     </button>
   `).join('') : '<div style="font-size:11px;color:var(--muted);padding:8px;">No matching nodes.</div>';
@@ -1451,6 +1724,7 @@ function toggleCommitsDrawer() {
 }
 
 async function refreshLogicInspector() {
+  document.getElementById('lm-prompt-toggle').style.display = 'inline-block';
   const node = state.nodes.find(n => n.id === activeLogicNodeId);
   if (!node) return;
   const cfg = node.config || {};
@@ -1463,6 +1737,7 @@ async function refreshLogicInspector() {
   document.getElementById('lm-store-pill').textContent = `${cfg.store_id}.md`;
   document.getElementById('lm-prompt-inp').value = cfg.prompt || '';
   document.getElementById('lm-commits-toggle').style.display = ltype === 'log' ? 'inline-block' : 'none';
+  document.getElementById('lm-footer').style.display = 'flex';
 
   const pBtn = document.getElementById('lm-persist-btn');
   if (ltype === 'log') {
@@ -1480,7 +1755,7 @@ async function refreshLogicInspector() {
     const blocks = win.blocks || [];
     contentEl.innerHTML = blocks.length
       ? `<pre style="margin:0;flex:1;overflow:auto;background:#101216;border:1px solid var(--border);border-radius:8px;padding:10px;font-family:Consolas,monospace;font-size:12px;white-space:pre-wrap;">${escapeHtml(win.text || '')}</pre>`
-      : `<div style="color:var(--muted);font-size:12px;padding:16px;background:#14161b;border-radius:8px;">Log is empty. Wire a model IN to start committing attributed blocks here.</div>`;
+      : `<div style="color:var(--muted);font-size:12px;padding:16px;background:var(--surface-deep);border-radius:8px;">Log is empty. Wire a model IN to start committing attributed blocks here.</div>`;
 
     const wCfg = cfg.window || { mode: 'rolling_tail', max_tokens: 3000, cursor_block: 0 };
     pagerEl.style.display = 'flex';
@@ -1492,13 +1767,13 @@ async function refreshLogicInspector() {
       </div>
       <div style="display:flex;align-items:center;gap:6px;">
         <button class="btn-sm" onclick="toggleLogWindowMode()">Mode: ${wCfg.mode === 'cursor_sweep' ? 'Cursor Sweep' : 'Rolling Tail'}</button>
-        ${[2000, 3000, 4000].map(t => `<button class="btn-sm" style="${(wCfg.max_tokens || 3000) === t ? 'border-color:#00d4ff;color:#00d4ff;' : ''}" onclick="setLogBudget(${t})">${t/1000}k</button>`).join('')}
+        ${[2000, 3000, 4000].map(t => `<button class="btn-sm" style="${(wCfg.max_tokens || 3000) === t ? 'border-color:var(--logic-accent);color:var(--logic-accent);' : ''}" onclick="setLogBudget(${t})">${t/1000}k</button>`).join('')}
       </div>
     `;
 
     const drawer = document.getElementById('lm-commits-drawer');
     const commits = activeLogicState.commits || [];
-    drawer.innerHTML = `<div style="font-size:11px;font-weight:800;color:#00d4ff;">COMMITS (${commits.length})</div>` + (commits.length
+    drawer.innerHTML = `<div style="font-size:11px;font-weight:800;color:var(--logic-accent);">COMMITS (${commits.length})</div>` + (commits.length
       ? commits.slice().reverse().map(c => `
           <div class="commit-item">
             <div style="color:var(--orange);font-weight:800;">${escapeHtml(c.id)} • ${escapeHtml(c.model)}</div>
@@ -1522,7 +1797,7 @@ async function refreshLogicInspector() {
               ${it.kind === 'connector'
                 ? '<span>📌</span>'
                 : `<input type="checkbox" ${it.checked ? 'checked' : ''} onchange="toggleLedgerCheck('${escapeHtml(it.id)}', this.checked)">`}
-              <span><b style="color:#00d4ff;">[${escapeHtml(it.id)}]</b> ${escapeHtml(it.text)}</span>
+              <span><b style="color:var(--logic-accent);">[${escapeHtml(it.id)}]</b> ${escapeHtml(it.text)}</span>
             </label>
             <span style="font-size:10.5px;font-family:Consolas,monospace;color:var(--muted);">
               ${escapeHtml(it.ticked_by ? '✓ ' + it.ticked_by : 'by ' + (it.added_by || 'user'))}
@@ -1548,10 +1823,15 @@ async function updateActiveLogic(payload) {
       if (idx >= 0) state.nodes[idx] = d.node;
       lastRenderSignature = JSON.stringify(state);
       renderNodes();
+      if (d.node.logic_type === 'toll') {
+        renderTollPatchbay();
+        return;
+      }
     }
     await refreshLogicInspector();
   }
 }
+
 
 function saveLogicPrompt() { updateActiveLogic({ action: 'config', prompt: document.getElementById('lm-prompt-inp').value }); }
 function clearActiveLogicStore() { updateActiveLogic({ action: 'clear' }); }
@@ -1610,7 +1890,11 @@ setInterval(() => refreshAll(false), 4000);
 """
 
 if __name__ == "__main__":
-    import sys, pathlib
+    import pathlib
+    import sys
+
     sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
     from ui.server import start_ui
+
     start_ui()
+

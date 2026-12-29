@@ -3,6 +3,7 @@ import os
 import re
 import time
 import zipfile
+import uuid
 
 TURN_META_RE = re.compile(r"<!--\s*ORDIX_TURN\s+(\{.*?\})\s*-->\s*\n?")
 
@@ -19,10 +20,22 @@ class ChatStore:
 
     @staticmethod
     def _write_text_atomic(path: str, text: str):
-        tmp = path + ".tmp"
+        tmp = f"{path}.{uuid.uuid4().hex[:6]}.tmp"
         with open(tmp, "w", encoding="utf-8") as f:
             f.write(text)
-        os.replace(tmp, path)
+        for i in range(6):
+            try:
+                os.replace(tmp, path)
+                return
+            except PermissionError:
+                if i == 5:
+                    try:
+                        os.remove(tmp)
+                    except OSError:
+                        pass
+                    raise
+                time.sleep(0.05 * (i + 1))
+
 
     @staticmethod
     def safe_chat_id(cid: str) -> str:

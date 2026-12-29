@@ -1,0 +1,74 @@
+:root {
+  --bg: #121316;
+  --panel: #181a1f;
+  --card: #20232a;
+  --surface-deep: #14161b;
+  --border: #323640;
+  --text: #f2f4f8;
+  --muted: #8e95a2;
+  --orange: #ff6b1a;
+  --pink: #ff2a85;
+  --green: #3ddc84;
+  --logic-accent: #00d4ff;
+  --wire-flow: #38bdf8;
+}
+
+[data-theme="light"] {
+  --bg: #f4f6fa;
+  --panel: #ffffff;
+  --card: #edf1f7;
+  --surface-deep: #e2e8f2;
+  --border: #cbd5e1;
+  --text: #0f172a;
+  --muted: #475569;
+  --orange: #2563eb;
+  --pink: #1e3a8a;
+  --logic-accent: #e11d74;
+  --green: #15803d;
+  --wire-flow: #2563eb;
+}
+
+* { box-sizing: border-box; font-family: 'Segoe UI', system-ui, sans-serif; }
+body {
+  margin: 0; background: var(--bg); color: var(--text);
+  height: 100vh; display: flex; flex-direction: column; overflow: hidden;
+}
+
+header {
+  height: 54px; background: var(--panel); border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 20px; position: relative;
+}
+.brand-pill {
+  position: absolute; left: 50%; transform: translateX(-50%);
+  padding: 5px 28px; border-radius: 8px; font-weight: 800; font-size: 16px; letter-spacing: 2px;
+  background: var(--card); border: 1.5px solid var(--orange);
+  box-shadow: 0 0 14px rgba(255, 107, 26, 0.25);
+  background-image: linear-gradient(90deg, var(--orange), var(--pink));
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+}
+.stat-pill {
+  font-size: 12px; font-family: Consolas, monospace; color: var(--muted);
+  background: var(--card); padding: 5px 10px; border-radius: 6px; border: 1px solid var(--border);
+}
+.dot {
+  display: inline-block; width: 8px; height: 8px; border-radius: 50%;
+  background: var(--pink); box-shadow: 0 0 8px var(--pink); margin-right: 6px;
+}
+
+.shell { flex: 1; display: flex; overflow: hidden; }
+aside, aside.nav-rail {
+  width: 175px; background: var(--panel); border-right: 1px solid var(--border);
+  display: flex; flex-direction: column; justify-content: space-between; padding: 14px 10px;
+}
+.nav-group { display: flex; flex-direction: column; gap: 8px; }
+.nav-btn {
+  background: transparent; border: 1px solid transparent; color: var(--muted);
+  padding: 10px 12px; border-radius: 8px; text-align: left; font-size: 13px; font-weight: 600;
+  cursor: pointer; display: flex; align-items: center; gap: 9px; text-decoration: none; transition: 0.15s;
+}
+.nav-btn:hover { background: var(--card); color: var(--text); }
+.nav-btn.active {
+  background: linear-gradient(90deg, rgba(255, 107, 26, 0.16), rgba(255, 42, 133, 0.12));
+  border-color: var(--orange); color: var(--text);
+}

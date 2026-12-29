@@ -1,9 +1,9 @@
 """
-ORDIX Logic Engine (v1.1)
+ORDIX Logic Engine (v1.2 — Modular & Fixed)
 Implements deterministic Logic Nodes:
   1. Log    — attributed Markdown memory with 2k–4k semantic rolling windows
   2. Ledger — pinned connectors & tickable checkpoints with directional IN/OUT rules
-Plus a plugin loader hook so future nodes (Toll, Supra Cluster) drop in cleanly.
+  3. Toll   — n/q synchronization barrier & crossbar patchbay forwarding Model/Log/Ledger lanes
 """
 
 from __future__ import annotations
@@ -36,7 +36,18 @@ def _atomic_write_text(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + f".{uuid.uuid4().hex[:6]}.tmp")
     tmp.write_text(text, encoding="utf-8")
-    os.replace(tmp, path)
+    for i in range(6):
+        try:
+            os.replace(tmp, path)
+            return
+        except PermissionError:
+            if i == 5:
+                try:
+                    tmp.unlink(missing_ok=True)
+                except OSError:
+                    pass
+                raise
+            time.sleep(0.05 * (i + 1))
 
 
 def _atomic_write_json(path: Path, data: Any) -> None:
@@ -46,7 +57,6 @@ def _atomic_write_json(path: Path, data: Any) -> None:
 def estimate_tokens(text: str) -> int:
     if not text:
         return 0
-    # ~3.8 chars/token balances prose and code without external tokenizers
     return max(1, int(len(text) / 3.8))
 
 
@@ -69,7 +79,6 @@ def _label_from_chunk(chunk: str, fallback: str) -> str:
 
 
 def _subsplit_oversized(text: str, max_tokens: int) -> List[str]:
-    """Sub-split a single giant block on blank lines so it never breaks the window cap."""
     if estimate_tokens(text) <= max_tokens:
         return [text]
     parts = [p for p in re.split(r"\n{2,}", text) if p.strip()]
@@ -129,7 +138,7 @@ def split_commit_into_blocks(
 
 
 # ---------------------------------------------------------------------------
-# Node 1: LOG STORE (Attributed Markdown + Rolling 2k–4k Window)
+# Node 1: LOG STORE
 # ---------------------------------------------------------------------------
 
 _LOG_TAG_RE = re.compile(r"<log>(.*?)</log>", re.IGNORECASE | re.DOTALL)
@@ -189,7 +198,6 @@ class LogStore:
         return commit
 
     def build_upstream_instruction(self, user_log_prompt: str) -> str:
-        """Rule 1: Append log instruction to the end of the upstream node's prompt."""
         task = (user_log_prompt or "Record the key output and checkpoints.").strip()
         return (
             "\n\n[ORDIX LOG INSTRUCTION]\n"
@@ -225,10 +233,9 @@ class LogStore:
         return blocks
 
     def render_window(self, window_cfg: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
-        """Build a 2k–4k token rolling window + compact Block Map for downstream nodes & UI."""
         cfg = window_cfg or {}
-        mode = cfg.get("mode", "rolling_tail")          # "rolling_tail" | "cursor_sweep"
-        chunk_by = cfg.get("chunk_by", "auto")          # "auto" | "commits" | "functions"
+        mode = cfg.get("mode", "rolling_tail")
+        chunk_by = cfg.get("chunk_by", "auto")
         max_tokens = max(512, min(16000, int(cfg.get("max_tokens", 3000))))
         overlap = max(0, int(cfg.get("overlap_blocks", 1)))
         include_map = bool(cfg.get("include_map", True))
@@ -263,7 +270,6 @@ class LogStore:
                 end += 1
             next_cursor = 0 if end >= total else max(start + 1, end - overlap)
         else:
-            # rolling_tail: newest whole blocks that fit inside max_tokens
             for b in reversed(blocks):
                 if selected and used_tokens + b["tokens"] > max_tokens:
                     break
@@ -305,7 +311,7 @@ class LogStore:
 
 
 # ---------------------------------------------------------------------------
-# Node 2: LEDGER STORE (Connectors + Tickable Checkpoints)
+# Node 2: LEDGER STORE
 # ---------------------------------------------------------------------------
 
 _LEDGER_ADD_RE = re.compile(r"<ledger_add>(.*?)</ledger_add>", re.IGNORECASE | re.DOTALL)
@@ -345,7 +351,6 @@ class LedgerStore:
         self.save({"store_id": self.store_id, "items": []})
 
     def reset_for_new_run(self, persistent_mode: str) -> None:
-        """persistent_mode: 'off' | 'reset_ticks' | 'keep_all'"""
         if persistent_mode == "off":
             self.clear()
         elif persistent_mode == "reset_ticks":
@@ -409,7 +414,6 @@ class LedgerStore:
         return added
 
     def build_upstream_add_instruction(self, custom_prompt: str = "") -> str:
-        """Rule 1 (wire pointing IN): tell upstream model to extract key points."""
         extra = f" Focus on: {custom_prompt.strip()}" if custom_prompt.strip() else ""
         return (
             "\n\n[ORDIX LEDGER WRITE INSTRUCTION]\n"
@@ -429,7 +433,6 @@ class LedgerStore:
         return clean_output, added
 
     def build_downstream_context(self) -> str:
-        """Rule 2 (wire pointing OUT): inject connectors & checkpoints + tick instruction."""
         data = self.load()
         items = data.get("items", [])
         if not items:
@@ -454,7 +457,6 @@ class LedgerStore:
         matches = _LEDGER_TICK_RE.findall(raw_output or "")
         ticked: List[str] = []
         data = self.load()
-
         if matches:
             raw_ids = re.findall(r"\bL\d+\b", " ".join(matches), flags=re.IGNORECASE)
             want = {i.upper() for i in raw_ids}
@@ -477,7 +479,7 @@ class LedgerStore:
 
 
 # ---------------------------------------------------------------------------
-# Node Registry, Factory & Plugin Loader (Core + Future Toll / Supra)
+# Node Registry, Factory & Plugin Loader
 # ---------------------------------------------------------------------------
 
 BUILTIN_NODE_CATALOG: List[Dict[str, Any]] = [
@@ -495,11 +497,17 @@ BUILTIN_NODE_CATALOG: List[Dict[str, Any]] = [
         "icon": "checklist",
         "description": "Pinned connectors and tickable checkpoints across hops.",
     },
+    {
+        "logic_type": "toll",
+        "title": "Toll",
+        "category": "Control",
+        "icon": "gate",
+        "description": "Halts until all connected inputs finish (n/q), then routes to output lanes.",
+    },
 ]
 
 
 def load_plugin_nodes() -> List[Dict[str, Any]]:
-    """Auto-discover paid/external node plugins from plugins/*.py without core flags."""
     catalog = list(BUILTIN_NODE_CATALOG)
     if not PLUGINS_DIR.exists():
         return catalog
@@ -524,7 +532,6 @@ def create_logic_node(
     y: int = 160,
     clone_from: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
-    """Rule 3: Clones share store_id (.md/.json); fresh nodes allocate a new store_id."""
     if clone_from:
         logic_type = clone_from.get("logic_type", logic_type)
         store_id = clone_from.get("config", {}).get("store_id") or f"{logic_type}_{uuid.uuid4().hex[:8]}"
@@ -564,9 +571,11 @@ def create_logic_node(
         cfg = {
             "store_id": store_id,
             "prompt": "",
-            "persistent": "off",  # "off" | "reset_ticks" | "keep_all"
+            "persistent": "off",
             "require_all_ticked": False,
         }
+    elif logic_type == "toll":
+        cfg = {"store_id": store_id, "routes": {}}
     else:
         cfg = {"store_id": store_id}
 
@@ -582,12 +591,13 @@ def create_logic_node(
         "y": y,
         "config": cfg,
     }
-    # ---------------------------------------------------------------------------
-# Run Lifecycle, DAG Planner (Rule 4 Fan-In) & Pre/Post Step Hooks
+
+
+# ---------------------------------------------------------------------------
+# Run Lifecycle & Fixed DAG Planner (Supports Model <-> Log/Ledger <-> Toll)
 # ---------------------------------------------------------------------------
 
 def prepare_run_stores(state: Dict[str, Any]) -> None:
-    """Reset non-persistent Logs and off/reset_ticks Ledgers at the start of a run."""
     seen_logs = set()
     seen_ledgers = set()
     for n in state.get("nodes", []):
@@ -611,13 +621,12 @@ def _edge_sort_key(e: Dict[str, Any]) -> int:
     return int(raw) if raw.isdigit() else 999999
 
 
+def _append_unique(lst: List[str], val: str) -> None:
+    if val not in lst:
+        lst.append(val)
+
+
 def build_execution_plan(state: Dict[str, Any]) -> Dict[str, Any]:
-    """
-    Produces an ordered list of model execution steps.
-    - Pure model pipelines keep exact v1.0 wire order (including multi-pass self-loops).
-    - Pipelines containing Log/Ledger nodes run in topological DAG order so fan-in
-      (e.g., Bonsai -> Qwen AND Bonsai -> Log -> Qwen) executes Qwen ONCE with both inputs.
-    """
     nodes = state.get("nodes") or []
     edges = sorted(state.get("edges") or [], key=_edge_sort_key)
     by_id = {n["id"]: n for n in nodes}
@@ -625,7 +634,7 @@ def build_execution_plan(state: Dict[str, Any]) -> Dict[str, Any]:
 
     if not edges:
         if not model_nodes:
-            return {"mode": "empty", "steps": []}
+            return {"mode": "empty", "steps": [], "toll_totals": {}, "toll_ready_init": {}}
         first = next((n for n in model_nodes if n.get("live") is not False), model_nodes[0])
         return {
             "mode": "single",
@@ -635,16 +644,20 @@ def build_execution_plan(state: Dict[str, Any]) -> Dict[str, Any]:
                 "label": "Route 1 (Direct)",
                 "node": first,
                 "in_step_ids": [],
+                "in_edge_ids": [],
+                "out_edge_ids": [],
                 "read_logic_ids": [],
                 "write_logic_ids": [],
+                "feeds_tolls": [],
                 "next_node": None,
             }],
+            "toll_totals": {},
+            "toll_ready_init": {},
         }
 
     wired_ids = {e["from"] for e in edges} | {e["to"] for e in edges}
     has_logic = any((by_id.get(nid) or {}).get("kind") == "logic" for nid in wired_ids)
 
-    # Exact v1.0 linear/self-loop behavior when no Logic Nodes are wired
     if not has_logic:
         steps: List[Dict[str, Any]] = []
         first_node = by_id.get(edges[0]["from"])
@@ -655,8 +668,11 @@ def build_execution_plan(state: Dict[str, Any]) -> Dict[str, Any]:
                 "label": "Start (Pass 1)",
                 "node": first_node,
                 "in_step_ids": [],
+                "in_edge_ids": [],
+                "out_edge_ids": [],
                 "read_logic_ids": [],
                 "write_logic_ids": [],
+                "feeds_tolls": [],
                 "next_node": None,
             })
         for idx, edge in enumerate(edges, 1):
@@ -672,15 +688,17 @@ def build_execution_plan(state: Dict[str, Any]) -> Dict[str, Any]:
                 "label": f"Path ({wid}){loop_tag}",
                 "node": target,
                 "in_step_ids": [prev_id] if prev_id else [],
+                "in_edge_ids": [wid],
+                "out_edge_ids": [],
                 "read_logic_ids": [],
                 "write_logic_ids": [],
+                "feeds_tolls": [],
                 "next_node": None,
             })
         for i in range(len(steps) - 1):
             steps[i]["next_node"] = steps[i + 1]["node"]
-        return {"mode": "linear", "steps": steps}
+        return {"mode": "linear", "steps": steps, "toll_totals": {}, "toll_ready_init": {}}
 
-    # DAG Fan-In mode with Logic Nodes (Log / Ledger)
     first_seen_order: Dict[str, int] = {}
     for idx, e in enumerate(edges):
         for nid in (e["from"], e["to"]):
@@ -692,49 +710,120 @@ def build_execution_plan(state: Dict[str, Any]) -> Dict[str, Any]:
         if (by_id.get(nid) or {}).get("kind") != "logic" and nid in by_id
     ]
     if not wired_models:
-        return {"mode": "empty", "steps": []}
+        return {"mode": "empty", "steps": [], "toll_totals": {}, "toll_ready_init": {}}
 
     write_logic: Dict[str, List[str]] = {m: [] for m in wired_models}
     read_logic: Dict[str, List[str]] = {m: [] for m in wired_models}
     direct_in: Dict[str, List[str]] = {m: [] for m in wired_models}
+    direct_edges: Dict[Tuple[str, str], List[str]] = {}
     deps: Dict[str, set] = {m: set() for m in wired_models}
     self_loops: Dict[str, List[str]] = {m: [] for m in wired_models}
 
     logic_writers: Dict[str, List[str]] = {}
     logic_readers: Dict[str, List[str]] = {}
+    # Toll accepts BOTH model nodes AND store logic nodes (Log/Ledger) on IN and OUT
+    toll_in: Dict[str, List[str]] = {}
+    toll_out: Dict[str, List[str]] = {}
+    toll_in_edges: Dict[Tuple[str, str], List[str]] = {}
+    toll_out_edges: Dict[Tuple[str, str], List[str]] = {}
+
+    def _is_logic(n: Dict[str, Any]) -> bool:
+        return n.get("kind") == "logic"
+
+    def _is_toll(n: Dict[str, Any]) -> bool:
+        return _is_logic(n) and n.get("logic_type") == "toll"
+
+    def _is_store(n: Dict[str, Any]) -> bool:
+        return _is_logic(n) and n.get("logic_type") in ("log", "ledger")
 
     for e in edges:
         u, v = e["from"], e["to"]
+        eid = str(e.get("id", ""))
         nu, nv = by_id.get(u), by_id.get(v)
         if not nu or not nv:
             continue
-        u_logic = nu.get("kind") == "logic"
-        v_logic = nv.get("kind") == "logic"
 
-        if not u_logic and v_logic:
-            if v not in write_logic[u]:
-                write_logic[u].append(v)
-            logic_writers.setdefault(v, []).append(u)
-        elif u_logic and not v_logic:
-            if u not in read_logic[v]:
-                read_logic[v].append(u)
-            logic_readers.setdefault(u, []).append(v)
-        elif not u_logic and not v_logic:
+        if _is_toll(nv) and not _is_toll(nu):
+            # Model -> Toll OR Log/Ledger -> Toll
+            _append_unique(toll_in.setdefault(v, []), u)
+            toll_in_edges.setdefault((u, v), []).append(eid)
+        elif _is_toll(nu) and not _is_toll(nv):
+            # Toll -> Model OR Toll -> Log/Ledger
+            _append_unique(toll_out.setdefault(u, []), v)
+            toll_out_edges.setdefault((u, v), []).append(eid)
+        elif not _is_logic(nu) and _is_store(nv):
+            # Model -> Log/Ledger
+            _append_unique(write_logic[u], v)
+            _append_unique(logic_writers.setdefault(v, []), u)
+            direct_edges.setdefault((u, v), []).append(eid)
+        elif _is_store(nu) and not _is_logic(nv):
+            # Log/Ledger -> Model
+            _append_unique(read_logic[v], u)
+            _append_unique(logic_readers.setdefault(u, []), v)
+            direct_edges.setdefault((u, v), []).append(eid)
+        elif not _is_logic(nu) and not _is_logic(nv):
             if u == v:
-                self_loops[u].append(str(e.get("id", "")))
+                self_loops[u].append(eid)
             else:
-                if u not in direct_in[v]:
-                    direct_in[v].append(u)
+                _append_unique(direct_in[v], u)
                 deps[v].add(u)
+                direct_edges.setdefault((u, v), []).append(eid)
 
-    # Transitive ordering: any writer of Logic L must complete before any reader of L starts
+    # Resolve Toll -> Log/Ledger (routes model inputs into a downstream Log/Ledger store)
+    for tid, outs in toll_out.items():
+        t_node = by_id.get(tid) or {}
+        routes = (t_node.get("config") or {}).get("routes") or {}
+        has_custom = any(isinstance(v, list) and len(v) > 0 for v in routes.values())
+        for out_id in outs:
+            out_node = by_id.get(out_id)
+            if not out_node or not _is_store(out_node):
+                continue
+            for src in toll_in.get(tid, []):
+                src_node = by_id.get(src)
+                if not src_node or _is_logic(src_node):
+                    continue
+                if not has_custom or out_id in (routes.get(src) or []):
+                    _append_unique(write_logic[src], out_id)
+                    _append_unique(logic_writers.setdefault(out_id, []), src)
+
+    # Direct Log/Ledger reader dependencies
     for lid, writers in logic_writers.items():
         for r in logic_readers.get(lid, []):
             for w in writers:
                 if w != r:
                     deps[r].add(w)
 
-    # Kahn topological sort (tie-broken by canvas wire order)
+    # Toll barrier dependencies (Model inputs AND writers of Log/Ledger inputs)
+    toll_gates_for_model: Dict[str, List[str]] = {m: [] for m in wired_models}
+    for tid, srcs in toll_in.items():
+        # Collect every upstream model that must finish before this Toll opens
+        barrier_models: List[str] = []
+        for src in srcs:
+            src_node = by_id.get(src)
+            if not src_node:
+                continue
+            if not _is_logic(src_node):
+                _append_unique(barrier_models, src)
+            elif _is_store(src_node):
+                for w in logic_writers.get(src, []):
+                    _append_unique(barrier_models, w)
+
+        for out_id in toll_out.get(tid, []):
+            out_node = by_id.get(out_id)
+            if not out_node:
+                continue
+            if not _is_logic(out_node):
+                _append_unique(toll_gates_for_model[out_id], tid)
+                for bm in barrier_models:
+                    if bm != out_id:
+                        deps[out_id].add(bm)
+            elif _is_store(out_node):
+                for r in logic_readers.get(out_id, []):
+                    for bm in barrier_models:
+                        if bm != r:
+                            deps[r].add(bm)
+
+    # Kahn topological sort with canvas-wiring tie-breaker
     in_deg = {m: len(deps[m]) for m in wired_models}
     adj: Dict[str, List[str]] = {m: [] for m in wired_models}
     for m, dset in deps.items():
@@ -752,10 +841,38 @@ def build_execution_plan(state: Dict[str, Any]) -> Dict[str, Any]:
                 ready.append(nxt)
         ready.sort(key=lambda x: first_seen_order[x])
 
-    # Break any remaining cycle cleanly by wire order
     for m in wired_models:
         if m not in ordered:
             ordered.append(m)
+
+    order_pos = {m: i for i, m in enumerate(ordered)}
+
+    # Map which model's completion satisfies each Toll input lane (for accurate n/q progress)
+    toll_feeds_by_model: Dict[str, List[str]] = {m: [] for m in wired_models}
+    toll_extra_out_edges: Dict[str, List[str]] = {m: [] for m in wired_models}
+    toll_ready_init: Dict[str, int] = {}
+
+    for tid, srcs in toll_in.items():
+        ready_now = 0
+        for src in srcs:
+            src_node = by_id.get(src)
+            if not src_node:
+                continue
+            if not _is_logic(src_node):
+                toll_feeds_by_model[src].append(tid)
+                toll_extra_out_edges[src].extend(toll_in_edges.get((src, tid), []))
+            elif _is_store(src_node):
+                writers = [w for w in logic_writers.get(src, []) if w in order_pos]
+                if writers:
+                    # Last writer in topo order completes this Log/Ledger lane into Toll
+                    last_w = max(writers, key=lambda w: order_pos[w])
+                    toll_feeds_by_model[last_w].append(tid)
+                    toll_extra_out_edges[last_w].extend(toll_in_edges.get((src, tid), []))
+                else:
+                    # Persistent/pre-filled Log/Ledger with no writers is already ready
+                    ready_now += 1
+        if ready_now:
+            toll_ready_init[tid] = ready_now
 
     steps = []
     final_step_for_model: Dict[str, str] = {}
@@ -764,21 +881,64 @@ def build_execution_plan(state: Dict[str, Any]) -> Dict[str, Any]:
     for mid in ordered:
         step_num += 1
         sid = f"step_{step_num}"
-        in_steps = [final_step_for_model[p] for p in direct_in[mid] if p in final_step_for_model]
+        in_steps: List[str] = []
+        in_edge_ids: List[str] = []
+        step_read_logic = list(read_logic[mid])
+
+        for p in direct_in[mid]:
+            if p in final_step_for_model:
+                _append_unique(in_steps, final_step_for_model[p])
+                in_edge_ids.extend(direct_edges.get((p, mid), []))
+
+        # Forward BOTH model outputs AND Log/Ledger stores routed through Toll gates!
+        for tid in toll_gates_for_model[mid]:
+            t_node = by_id.get(tid) or {}
+            routes = (t_node.get("config") or {}).get("routes") or {}
+            has_custom = any(isinstance(v, list) and len(v) > 0 for v in routes.values())
+            for src in toll_in.get(tid, []):
+                if has_custom and mid not in (routes.get(src) or []):
+                    continue
+                src_node = by_id.get(src)
+                if not src_node:
+                    continue
+                if not _is_logic(src_node):
+                    if src in final_step_for_model:
+                        _append_unique(in_steps, final_step_for_model[src])
+                elif _is_store(src_node):
+                    _append_unique(step_read_logic, src)
+            in_edge_ids.extend(toll_out_edges.get((tid, mid), []))
+
+        for lid in step_read_logic:
+            in_edge_ids.extend(direct_edges.get((lid, mid), []))
+
+        out_edge_ids: List[str] = []
+        for lid in write_logic[mid]:
+            out_edge_ids.extend(direct_edges.get((mid, lid), []))
+        out_edge_ids.extend(toll_extra_out_edges[mid])
+
+        has_loops = bool(self_loops[mid])
         node = by_id[mid]
         steps.append({
             "step_id": sid,
             "route_key": f"dag_{mid}",
-            "label": f"Step {step_num}" + (" (Fan-In)" if len(in_steps) + len(read_logic[mid]) > 1 else ""),
+            "label": (
+                f"Step {step_num}"
+                + (" (Toll Gate)" if toll_gates_for_model[mid]
+                   else (" (Fan-In)" if len(in_steps) + len(step_read_logic) > 1 else ""))
+            ),
             "node": node,
             "in_step_ids": in_steps,
-            "read_logic_ids": read_logic[mid],
+            "in_edge_ids": list(dict.fromkeys(in_edge_ids)),
+            "out_edge_ids": [] if has_loops else list(dict.fromkeys(out_edge_ids)),
+            "read_logic_ids": step_read_logic,
             "write_logic_ids": write_logic[mid],
+            "feeds_tolls": [] if has_loops else toll_feeds_by_model[mid],
             "next_node": None,
         })
         final_step_for_model[mid] = sid
 
         for loop_idx, wid in enumerate(self_loops[mid], 1):
+            is_last_loop = loop_idx == len(self_loops[mid])
             step_num += 1
             lsid = f"step_{step_num}"
             steps.append({
@@ -787,28 +947,33 @@ def build_execution_plan(state: Dict[str, Any]) -> Dict[str, Any]:
                 "label": f"Step {step_num} ↻ LOOP",
                 "node": node,
                 "in_step_ids": [final_step_for_model[mid]],
-                "read_logic_ids": read_logic[mid],
+                "in_edge_ids": [wid] if wid else [],
+                "out_edge_ids": list(dict.fromkeys(out_edge_ids)) if is_last_loop else [],
+                "read_logic_ids": step_read_logic,
                 "write_logic_ids": write_logic[mid],
+                "feeds_tolls": toll_feeds_by_model[mid] if is_last_loop else [],
                 "next_node": None,
             })
             final_step_for_model[mid] = lsid
 
     for i in range(len(steps) - 1):
         steps[i]["next_node"] = steps[i + 1]["node"]
-    return {"mode": "dag", "steps": steps}
+
+    toll_totals = {tid: len(srcs) for tid, srcs in toll_in.items()}
+    return {
+        "mode": "dag",
+        "steps": steps,
+        "toll_totals": toll_totals,
+        "toll_ready_init": toll_ready_init,
+    }
 
 
 def apply_step_logic_pre(
     prompt: str,
     read_logic_nodes: List[Dict[str, Any]],
     write_logic_nodes: List[Dict[str, Any]],
+    strict_mode: bool = False,
 ) -> Tuple[str, bool]:
-    """
-    Rule 1 & Rule 4:
-    - Injects incoming Log rolling windows (2k-4k) + Ledger checklists alongside upstream output.
-    - Appends outgoing Log/Ledger write instructions at the end of the prompt.
-    Returns (augmented_prompt, state_mutated).
-    """
     sections: List[str] = [prompt.strip()]
     state_mutated = False
 
@@ -827,32 +992,52 @@ def apply_step_logic_pre(
                 win_cfg["cursor_block"] = rendered["next_cursor"]
                 state_mutated = True
         elif ltype == "ledger":
-            ctx = LedgerStore(sid).build_downstream_context()
-            if ctx:
-                sections.append(ctx)
+            if strict_mode:
+                items = LedgerStore(sid).load().get("items", [])
+                if items:
+                    lines = [f"[ORDIX LEDGER: {sid}]"]
+                    for it in items:
+                        if it.get("kind") == "connector":
+                            lines.append(f"- PIN [{it['id']}] {it['text']}")
+                        else:
+                            box = "x" if it.get("checked") else " "
+                            lines.append(f"- [{box}] [{it['id']}] {it['text']}")
+                    sections.append("\n".join(lines))
+            else:
+                ctx = LedgerStore(sid).build_downstream_context()
+                if ctx:
+                    sections.append(ctx)
 
     augmented = "\n\n".join(s for s in sections if s)
 
-    for ln in write_logic_nodes:
-        cfg = ln.get("config") or {}
-        ltype = ln.get("logic_type")
-        if ltype == "log":
-            augmented += LogStore(cfg.get("store_id", "log")).build_upstream_instruction(cfg.get("prompt", ""))
-        elif ltype == "ledger":
-            augmented += LedgerStore(cfg.get("store_id", "ledger")).build_upstream_add_instruction(cfg.get("prompt", ""))
+    if not strict_mode:
+        for ln in write_logic_nodes:
+            cfg = ln.get("config") or {}
+            ltype = ln.get("logic_type")
+            if ltype == "log":
+                augmented += LogStore(cfg.get("store_id", "log")).build_upstream_instruction(cfg.get("prompt", ""))
+            elif ltype == "ledger":
+                augmented += LedgerStore(cfg.get("store_id", "ledger")).build_upstream_add_instruction(cfg.get("prompt", ""))
 
     return augmented, state_mutated
 
 
-def apply_step_logic_post(
-    model_label: str,
-    raw_output: str,
+# ---------------------------------------------------------------------------
+# Strict Rule-Based Commit Layer (Tools / JSON Schema / Non-Empty GBNF)
+# ---------------------------------------------------------------------------
+
+def build_commit_spec(
     read_logic_nodes: List[Dict[str, Any]],
     write_logic_nodes: List[Dict[str, Any]],
-) -> Tuple[str, List[str]]:
-    """Extracts <log>, <ledger_add>, and <ledger_tick> tags, commits them, and strips tags."""
-    clean = raw_output or ""
-    notes: List[str] = []
+) -> Optional[Dict[str, Any]]:
+    props: Dict[str, Any] = {}
+    required: List[str] = []
+    bindings: List[Dict[str, Any]] = []
+    instructions: List[str] = [
+        "Extract ONLY the structured JSON state updates for the assistant output above."
+    ]
+
+    log_idx = led_w_idx = led_r_idx = 0
 
     for ln in write_logic_nodes:
         cfg = ln.get("config") or {}
@@ -861,16 +1046,39 @@ def apply_step_logic_post(
             continue
         name = ln.get("nickname") or ln.get("title") or sid
         ltype = ln.get("logic_type")
+
         if ltype == "log":
-            clean, commit = LogStore(sid).extract_and_commit(
-                model_label, clean, overwrite=bool(cfg.get("overwrite", False))
-            )
-            if commit:
-                notes.append(f"📝 Log '{name}': +{commit['id']} by {model_label} ({commit['tokens']}t)")
+            log_idx += 1
+            key = f"log_{log_idx}"
+            task = (cfg.get("prompt") or "Record key outputs, decisions, and exact constants.").strip()
+            props[key] = {"type": "string", "minLength": 1}
+            required.append(key)
+            bindings.append({
+                "op": "log_write",
+                "key": key,
+                "store_id": sid,
+                "name": name,
+                "overwrite": bool(cfg.get("overwrite", False)),
+            })
+            instructions.append(f"- {key}: non-empty concise log entry for '{name}'. Task: {task}")
+
         elif ltype == "ledger":
-            clean, added = LedgerStore(sid).extract_and_apply_add(model_label, clean)
-            if added:
-                notes.append(f"📋 Ledger '{name}': +{len(added)} point(s) by {model_label}")
+            led_w_idx += 1
+            p_key, c_key = f"pins_{led_w_idx}", f"checks_{led_w_idx}"
+            focus = (cfg.get("prompt") or "").strip()
+            extra = f" Focus on: {focus}" if focus else ""
+            props[p_key] = {"type": "array", "items": {"type": "string"}}
+            props[c_key] = {"type": "array", "items": {"type": "string"}}
+            required.extend([p_key, c_key])
+            bindings.append({
+                "op": "ledger_write",
+                "pins_key": p_key,
+                "checks_key": c_key,
+                "store_id": sid,
+                "name": name,
+            })
+            instructions.append(f"- {p_key}: sticky invariant rules/constraints for '{name}'.{extra}")
+            instructions.append(f"- {c_key}: concise verifiable checkpoints for '{name}'.{extra}")
 
     for ln in read_logic_nodes:
         cfg = ln.get("config") or {}
@@ -878,9 +1086,155 @@ def apply_step_logic_post(
         if not sid or ln.get("logic_type") != "ledger":
             continue
         name = ln.get("nickname") or ln.get("title") or sid
-        clean, ticked, unticked = LedgerStore(sid).extract_and_apply_ticks(model_label, clean)
-        if ticked:
-            notes.append(f"☑ Ledger '{name}': ticked {', '.join(ticked)} ({len(unticked)} left)")
+        items = LedgerStore(sid).load().get("items", [])
+        pending = [it for it in items if it.get("kind") != "connector" and not it.get("checked")]
+        if not pending:
+            continue
+        led_r_idx += 1
+        t_key = f"tick_{led_r_idx}"
+        allowed_ids = [it["id"] for it in pending]
+        props[t_key] = {"type": "array", "items": {"type": "string", "enum": allowed_ids}}
+        required.append(t_key)
+        bindings.append({
+            "op": "ledger_tick",
+            "key": t_key,
+            "store_id": sid,
+            "name": name,
+            "allowed_ids": allowed_ids,
+        })
+        cp_list = "; ".join(f"{it['id']}={it['text']}" for it in pending)
+        instructions.append(
+            f"- {t_key}: list ONLY the checkpoint IDs clearly satisfied above ({cp_list}). Leave [] if none."
+        )
 
-    return clean.strip() or raw_output, notes
-                                
+    if not bindings:
+        return None
+
+    schema = {
+        "type": "object",
+        "properties": props,
+        "required": required,
+        "additionalProperties": False,
+    }
+    return {
+        "schema": schema,
+        "gbnf": build_commit_gbnf(schema),
+        "bindings": bindings,
+        "instruction": "\n".join(instructions),
+    }
+
+
+def build_commit_gbnf(schema: Dict[str, Any]) -> str:
+    props = schema.get("properties") or {}
+    lines = [
+        r'ws ::= [ \t\n\r]*',
+        r'char ::= [^"\\\x7F\x00-\x1F] | "\\" (["\\/bfnrt] | "u" [0-9a-fA-F]{4})',
+        r'jstr ::= "\"" char* "\""',
+        r'jstrne ::= "\"" char+ "\""',
+    ]
+    field_rules: List[str] = []
+
+    for idx, (key, prop) in enumerate(props.items()):
+        rname = f"val_{idx}"
+        if prop.get("type") == "string":
+            lines.append(f"{rname} ::= {'jstrne' if prop.get('minLength', 0) >= 1 else 'jstr'}")
+        else:
+            enum_vals = (prop.get("items") or {}).get("enum")
+            if enum_vals:
+                ename = f"enum_{idx}"
+                choices = " | ".join(json.dumps(f'"{v}"') for v in enum_vals)
+                lines.append(f"{ename} ::= {choices}")
+                lines.append(f'{rname} ::= "[" ws ( {ename} ( ws "," ws {ename} )* )? ws "]"')
+            else:
+                lines.append(f'{rname} ::= "[" ws ( jstr ( ws "," ws jstr )* )? ws "]"')
+        field_rules.append(f'{json.dumps(chr(34) + key + chr(34))} ws ":" ws {rname}')
+
+    body = ' ws "," ws '.join(field_rules)
+    lines.insert(0, f'root ::= "{{" ws {body} ws "}}"')
+    return "\n".join(lines)
+
+
+def validate_commit_payload(
+    payload: Any,
+    spec: Dict[str, Any],
+    require_nonempty_logs: bool = True,
+) -> bool:
+    if not isinstance(payload, dict):
+        return False
+    for b in spec.get("bindings", []):
+        op = b["op"]
+        if op == "log_write":
+            val = payload.get(b["key"])
+            if not isinstance(val, str):
+                return False
+            if require_nonempty_logs and not val.strip():
+                return False
+        elif op == "ledger_write":
+            if not isinstance(payload.get(b["pins_key"]), list):
+                return False
+            if not isinstance(payload.get(b["checks_key"]), list):
+                return False
+        elif op == "ledger_tick":
+            vals = payload.get(b["key"])
+            if not isinstance(vals, list):
+                return False
+            allowed = {x.upper() for x in b["allowed_ids"]}
+            if any(not isinstance(v, str) or v.upper() not in allowed for v in vals):
+                return False
+    return True
+
+
+def apply_structured_commit(
+    model_label: str,
+    payload: Dict[str, Any],
+    spec: Dict[str, Any],
+) -> List[str]:
+    notes: List[str] = []
+    for b in spec.get("bindings", []):
+        op = b["op"]
+        sid = b["store_id"]
+        name = b["name"]
+
+        if op == "log_write":
+            entry = (payload.get(b["key"]) or "").strip()
+            if entry:
+                commit = LogStore(sid).add_commit(
+                    model_label, entry, overwrite=bool(b.get("overwrite", False))
+                )
+                if commit:
+                    notes.append(f"Log '{name}': +{commit['id']} by {model_label} ({commit['tokens']}t)")
+
+        elif op == "ledger_write":
+            lines: List[str] = []
+            for p in (payload.get(b["pins_key"]) or []):
+                if isinstance(p, str) and p.strip():
+                    clean_p = re.sub(r"^(?:PIN:|📌)\s*", "", p.strip(), flags=re.IGNORECASE)
+                    if clean_p:
+                        lines.append(f"PIN: {clean_p}")
+            for c in (payload.get(b["checks_key"]) or []):
+                if isinstance(c, str) and c.strip():
+                    lines.append(c.strip())
+            if lines:
+                added = LedgerStore(sid).add_items(model_label, lines)
+                if added:
+                    notes.append(f"Ledger '{name}': +{len(added)} rule(s) by {model_label}")
+
+        elif op == "ledger_tick":
+            want = {v.upper() for v in (payload.get(b["key"]) or []) if isinstance(v, str)}
+            if want:
+                store = LedgerStore(sid)
+                data = store.load()
+                ticked: List[str] = []
+                for it in data.get("items", []):
+                    if it.get("kind") != "connector" and not it.get("checked") and it["id"].upper() in want:
+                        it["checked"] = True
+                        it["ticked_by"] = model_label
+                        ticked.append(it["id"])
+                if ticked:
+                    store.save(data)
+                    unticked_left = sum(
+                        1 for it in data.get("items", [])
+                        if it.get("kind") != "connector" and not it.get("checked")
+                    )
+                    notes.append(f"Ledger '{name}': ticked {', '.join(ticked)} ({unticked_left} left)")
+    return notes

@@ -1,66 +1,22 @@
-CONFIG_HTML = """<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
 <title>ORDIX // Config</title>
+<link rel="stylesheet" href="/static/common.css">
 <style>
-  :root {
-    --bg: #121316;
-    --panel: #181a1f;
-    --card: #20232a;
-    --border: #323640;
-    --text: #f2f4f8;
-    --muted: #8e95a2;
-    --orange: #ff6b1a;
-    --pink: #ff2a85;
-  }
-  * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, sans-serif; }
-  body { margin: 0; background: var(--bg); color: var(--text); height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
-
-  header {
-    height: 54px; background: var(--panel); border-bottom: 1px solid var(--border);
-    display: flex; align-items: center; justify-content: space-between; padding: 0 20px; position: relative;
-  }
-  .brand-pill {
-    position: absolute; left: 50%; transform: translateX(-50%);
-    padding: 5px 28px; border-radius: 8px; font-weight: 800; font-size: 16px; letter-spacing: 2px;
-    background: var(--card); border: 1.5px solid var(--orange);
-    box-shadow: 0 0 14px rgba(255, 107, 26, 0.25);
-    background-image: linear-gradient(90deg, var(--orange), var(--pink));
-    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
-  }
-  .stat-pill { font-size: 12px; font-family: Consolas, monospace; color: var(--muted); background: var(--card); padding: 5px 10px; border-radius: 6px; border: 1px solid var(--border); }
-  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--pink); box-shadow: 0 0 8px var(--pink); margin-right: 6px; }
-
-  .shell { flex: 1; display: flex; overflow: hidden; }
-  aside {
-    width: 175px; background: var(--panel); border-right: 1px solid var(--border);
-    display: flex; flex-direction: column; justify-content: space-between; padding: 14px 10px;
-  }
-  .nav-group { display: flex; flex-direction: column; gap: 8px; }
-  .nav-btn {
-    background: transparent; border: 1px solid transparent; color: var(--muted);
-    padding: 10px 12px; border-radius: 8px; text-align: left; font-size: 13px; font-weight: 600;
-    cursor: pointer; display: flex; align-items: center; gap: 9px; text-decoration: none; transition: 0.15s;
-  }
-  .nav-btn:hover { background: var(--card); color: var(--text); }
-  .nav-btn.active {
-    background: linear-gradient(90deg, rgba(255,107,26,0.16), rgba(255,42,133,0.12));
-    border-color: var(--orange); color: var(--text);
-  }
-
   main { flex: 1; padding: 24px 32px; overflow-y: auto; }
-  .page-hdr { display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; }
+  .page-hdr { display: flex; justify-content: space-between; align-items: center; gap: 14px; margin-bottom: 18px; }
   .page-hdr h2 { margin: 0; font-size: 18px; letter-spacing: 0.5px; }
   .page-hdr p { margin: 4px 0 0; font-size: 12px; color: var(--muted); }
 
   .model-row {
     background: var(--card); border: 1.5px solid var(--border); border-radius: 12px;
     padding: 16px 20px; margin-bottom: 14px; display: flex; align-items: flex-start; gap: 20px;
-    box-shadow: 0 6px 16px rgba(0,0,0,0.35);
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.22);
   }
   .model-box {
-    width: 240px; min-width: 240px; background: #16181d; border: 1px solid var(--border);
+    width: 240px; min-width: 240px; background: var(--surface-deep); border: 1px solid var(--border);
     border-radius: 9px; padding: 12px 14px;
   }
   .model-engine { font-size: 10px; font-weight: 800; color: var(--pink); letter-spacing: 1px; }
@@ -73,38 +29,24 @@ CONFIG_HTML = """<!DOCTYPE html>
 
   .path-pill {
     display: inline-flex; align-items: center; gap: 6px;
-    background: #15171c; border: 1.5px solid var(--border); color: var(--text);
-    padding: 5px 10px; border-radius: 999px; font-size: 12px; font-weight: 700;
-    cursor: pointer; transition: 0.15s;
+    background: var(--surface-deep); border: 1.5px solid var(--border); color: var(--text);
+    padding: 5px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; cursor: pointer; transition: 0.15s;
   }
   .path-pill:hover { border-color: var(--pink); }
   .path-pill.selected {
-    background: linear-gradient(90deg, rgba(255,107,26,0.22), rgba(255,42,133,0.18));
-    border-color: var(--orange); color: #fff;
+    background: linear-gradient(90deg, rgba(255, 107, 26, 0.22), rgba(255, 42, 133, 0.18));
+    border-color: var(--orange); color: var(--text);
   }
-  .path-del {
-    background: transparent; border: none; color: var(--muted); font-size: 13px; font-weight: 800;
-    cursor: pointer; padding: 0 3px; line-height: 1;
-  }
-  .path-del:hover { color: var(--pink); }
-  .add-path-btn {
-    background: #15171c; border: 1px dashed var(--orange); color: var(--orange);
-    padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; cursor: pointer;
-  }
-  .add-path-btn:hover { background: rgba(255,107,26,0.15); }
 
-  .slot-box {
-    background: #15171c; border: 1px solid var(--border); border-radius: 9px;
-    padding: 12px 14px; max-width: 440px;
-  }
+  .slot-box { background: var(--surface-deep); border: 1px solid var(--border); border-radius: 9px; padding: 12px 14px; max-width: 440px; }
   .assigned-chip {
     display: inline-flex; align-items: center; gap: 10px;
-    background: linear-gradient(90deg, rgba(255,107,26,0.22), rgba(255,42,133,0.18));
+    background: linear-gradient(90deg, rgba(255, 107, 26, 0.22), rgba(255, 42, 133, 0.18));
     border: 1.5px solid var(--orange); color: var(--text);
     padding: 7px 12px; border-radius: 8px; font-size: 13px; font-weight: 700;
   }
   .chip-x {
-    background: rgba(255,42,133,0.18); border: 1px solid var(--pink); color: var(--pink);
+    background: rgba(255, 42, 133, 0.18); border: 1px solid var(--pink); color: var(--pink);
     border-radius: 5px; font-size: 12px; font-weight: 800; padding: 1px 6px; cursor: pointer;
   }
   .chip-x:hover { background: var(--pink); color: #fff; }
@@ -150,30 +92,26 @@ CONFIG_HTML = """<!DOCTYPE html>
         <h2>Node → .md Brain &amp; Clone Names</h2>
         <p>Assign one Markdown brain directly to each model or clone, and optionally nickname clones for your pipeline.</p>
       </div>
+      <input type="text" id="cfg-node-search" class="search-inp" style="max-width:280px;"
+        placeholder="🔍 Search node, model, or brain..."
+        oninput="configNodeFilter = this.value.trim().toLowerCase(); renderRows();">
     </div>
     <div id="models-container"></div>
   </main>
 </div>
 
+<script src="/static/common.js"></script>
 <script>
+const escapeHtml = ORDIX.escapeHtml;
+const getNodeBrain = ORDIX.getNodeBrain;
+
 let state = { nodes: [], edges: [] };
 let availableBrains = [];
 let searchModeByNode = {};
 let searchQueryByNode = {};
 let isSaving = false;
 let lastSignature = '';
-
-function escapeHtml(s) {
-  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-}
-
-function getNodeBrain(node) {
-  if (!node) return '';
-  if (typeof node.brain === 'string') return node.brain;
-  const entries = Object.entries(node.paths || {}).sort((a, b) => Number(a[0]) - Number(b[0]));
-  const first = entries.find(([, v]) => Boolean(v));
-  return first ? first[1] : '';
-}
+let configNodeFilter = '';
 
 function getNodeDisplayName(node) {
   const nick = (node.nickname || '').trim();
@@ -183,25 +121,20 @@ function getNodeDisplayName(node) {
 }
 
 function getRecentBrains() {
-  try {
-    return JSON.parse(localStorage.getItem('ordix_recent_brains') || '[]');
-  } catch (e) {
-    return [];
-  }
+  try { return JSON.parse(localStorage.getItem('ordix_recent_brains') || '[]'); }
+  catch (e) { return []; }
 }
 
 function recordRecentBrain(name) {
   if (!name) return;
-  let rec = getRecentBrains().filter(x => x !== name);
+  const rec = getRecentBrains().filter(x => x !== name);
   rec.unshift(name);
   localStorage.setItem('ordix_recent_brains', JSON.stringify(rec.slice(0, 3)));
 }
 
 function getBrainMatches(query) {
   const q = (query || '').trim().toLowerCase();
-  return q
-    ? availableBrains.filter(b => b.toLowerCase().includes(q))
-    : availableBrains;
+  return q ? availableBrains.filter(b => b.toLowerCase().includes(q)) : availableBrains;
 }
 
 function renderBrainOptionsHtml(nodeIdx, query) {
@@ -258,9 +191,7 @@ async function saveState() {
   document.getElementById('save-status').textContent = 'Saving...';
   try {
     const resp = await fetch('/api/state', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(state)
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(state)
     });
     if (resp.ok) {
       const data = await resp.json();
@@ -298,7 +229,6 @@ async function saveContextLimit(nodeIdx, val) {
   await saveState();
 }
 
-
 async function clearAssignedBrain(nodeIdx) {
   const node = state.nodes[nodeIdx];
   if (!node) return;
@@ -327,9 +257,7 @@ function updateSearchQuery(nodeIdx, val) {
   if (!node) return;
   searchQueryByNode[node.id] = val;
   const resultsEl = document.getElementById('search-results-' + nodeIdx);
-  if (resultsEl) {
-    resultsEl.innerHTML = renderBrainOptionsHtml(nodeIdx, val);
-  }
+  if (resultsEl) resultsEl.innerHTML = renderBrainOptionsHtml(nodeIdx, val);
 }
 
 function handleSearchKeydown(event, nodeIdx) {
@@ -347,9 +275,16 @@ function renderRows() {
   const container = document.getElementById('models-container');
   const modelEntries = (state.nodes || [])
     .map((n, nodeIdx) => ({ n, nodeIdx }))
-    .filter(({ n }) => n.kind !== 'logic');
+    .filter(({ n }) => {
+      if (n.kind === 'logic') return false;
+      if (!configNodeFilter) return true;
+      const hay = [n.nickname, n.clone_label, n.title, n.engine, getNodeBrain(n)]
+        .filter(Boolean).join(' ').toLowerCase();
+      return hay.includes(configNodeFilter);
+    });
+
   if (!modelEntries.length) {
-    container.innerHTML = '<div style="color:var(--muted);font-size:13px;">No models on canvas yet. Start a local LLM or add nodes on Home.</div>';
+    container.innerHTML = `<div style="color:var(--muted);font-size:13px;">${configNodeFilter ? 'No models match that search.' : 'No models on canvas yet. Start a local LLM or add nodes on Home.'}</div>`;
     return;
   }
 
@@ -361,21 +296,19 @@ function renderRows() {
     const defaultLabel = n.is_clone ? (n.clone_label || `Clone #${nodeIdx + 1}`) : 'Base Model';
 
     const slotHtml = (!inSearchMode && assignedBrain)
-      ? `
-        <div class="assigned-chip">
-          <span>🧠 ${escapeHtml(assignedBrain)}</span>
-          <button class="chip-x" title="Unassign brain & open search" onclick="clearAssignedBrain(${nodeIdx})">×</button>
-        </div>`
-      : `
-        <div class="search-wrap">
-          <input class="search-inp" id="search-${nodeIdx}" value="${escapeHtml(rawQuery)}"
-            placeholder="Search brain by name (or press Enter)..."
-            oninput="updateSearchQuery(${nodeIdx}, this.value)"
-            onkeydown="handleSearchKeydown(event, ${nodeIdx})">
-          <div id="search-results-${nodeIdx}" style="display:flex;flex-direction:column;gap:8px;">
-            ${renderBrainOptionsHtml(nodeIdx, rawQuery)}
-          </div>
-        </div>`;
+      ? `<div class="assigned-chip">
+           <span>🧠 ${escapeHtml(assignedBrain)}</span>
+           <button class="chip-x" title="Unassign brain &amp; open search" onclick="clearAssignedBrain(${nodeIdx})">×</button>
+         </div>`
+      : `<div class="search-wrap">
+           <input class="search-inp" id="search-${nodeIdx}" value="${escapeHtml(rawQuery)}"
+             placeholder="Search brain by name (or press Enter)..."
+             oninput="updateSearchQuery(${nodeIdx}, this.value)"
+             onkeydown="handleSearchKeydown(event, ${nodeIdx})">
+           <div id="search-results-${nodeIdx}" style="display:flex;flex-direction:column;gap:8px;">
+             ${renderBrainOptionsHtml(nodeIdx, rawQuery)}
+           </div>
+         </div>`;
 
     return `
       <div class="model-row">
@@ -395,29 +328,28 @@ function renderRows() {
               onblur="saveNickname(${nodeIdx}, this.value)">
           </div>
           <div class="path-strip">
-              <span class="path-label">Context:</span>
-              <input type="number" class="search-inp" style="max-width:110px;padding:5px 9px;font-size:12px;border-color:var(--border);"
-                  value="${Number(n.context_limit) || 8192}" min="512" step="512"
-                  onkeydown="if(event.key==='Enter'){ this.blur(); }"
-                  onblur="saveContextLimit(${nodeIdx}, this.value)">
-              ${[2048, 4096, 8192, 16384].map(c => `
-                  <button class="path-pill ${(Number(n.context_limit) || 8192) === c ? 'selected' : ''}"
-                    onclick="saveContextLimit(${nodeIdx}, ${c})">${c / 1024}k</button>
-              `).join('')}
+            <span class="path-label">Context:</span>
+            <input type="number" class="search-inp" style="max-width:110px;padding:5px 9px;font-size:12px;border-color:var(--border);"
+              value="${Number(n.context_limit) || 8192}" min="512" step="512"
+              onkeydown="if(event.key==='Enter'){ this.blur(); }"
+              onblur="saveContextLimit(${nodeIdx}, this.value)">
+            ${[2048, 4096, 8192, 16384].map(c => `
+              <button class="path-pill ${(Number(n.context_limit) || 8192) === c ? 'selected' : ''}"
+                onclick="saveContextLimit(${nodeIdx}, ${c})">${c / 1024}k</button>
+            `).join('')}
           </div>
           <div class="slot-box">
             <div class="recent-lbl" style="margin-bottom:8px;">Assigned Brain (.md):</div>
             ${slotHtml}
           </div>
         </div>
-      </div>
-    `;
+      </div>`;
   }).join('');
 }
 
+ORDIX.applySavedAppearance();
 pollData(true);
 setInterval(() => pollData(false), 4000);
 </script>
 </body>
 </html>
-"""
