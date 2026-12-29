@@ -16,11 +16,14 @@
   }
   .tab-btn:hover { background: var(--card); color: var(--text); }
   .tab-btn.active { background: var(--card); border-color: var(--pink); color: var(--text); }
+  .tab-btn.mcp-tab.active { background: var(--mcp-bg); border-color: var(--mcp-accent); color: var(--mcp-accent); }
 
   main { flex: 1; padding: 20px 26px; overflow-y: auto; display: flex; flex-direction: column; gap: 18px; }
   .section-card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px 18px; }
+  .section-card.mcp-card { border-color: var(--mcp-border); }
   .section-hdr { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; gap: 10px; flex-wrap: wrap; }
   .section-hdr h3 { margin: 0; font-size: 14px; color: var(--orange); letter-spacing: 0.5px; }
+  .section-card.mcp-card .section-hdr h3 { color: var(--mcp-accent); }
   .hint { font-size: 12px; color: var(--muted); margin: 0 0 12px; }
 
   .provider-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
@@ -28,14 +31,21 @@
   .provider-name { font-size: 13px; font-weight: 800; color: var(--pink); margin-bottom: 8px; }
   .port-row { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; font-family: Consolas, monospace; font-size: 12px; }
   .port-idx { color: var(--muted); width: 22px; }
-  input[type="text"], input[type="number"] {
+  input[type="text"], input[type="number"], select {
     background: var(--surface-deep); border: 1px solid var(--border); color: var(--text);
     padding: 6px 9px; border-radius: 6px; font-family: Consolas, monospace; font-size: 12px; outline: none;
   }
-  input:focus { border-color: var(--orange); }
+  input:focus, select:focus { border-color: var(--orange); }
+  .mcp-card input:focus, .mcp-card select:focus { border-color: var(--mcp-accent); }
+
   .btn-sm { background: var(--card); color: var(--text); border: 1px solid var(--border); padding: 5px 10px; border-radius: 6px; font-size: 11px; font-weight: 700; cursor: pointer; }
   .btn-sm:hover { border-color: var(--orange); color: var(--orange); }
   .btn-accent { background: linear-gradient(90deg, var(--orange), var(--pink)); color: #fff; border: none; padding: 6px 12px; border-radius: 6px; font-size: 11px; font-weight: 700; cursor: pointer; }
+  .btn-mcp {
+    background: var(--mcp-bg); color: var(--mcp-accent); border: 1.5px solid var(--mcp-accent);
+    padding: 6px 12px; border-radius: 6px; font-size: 11.5px; font-weight: 800; cursor: pointer;
+  }
+  .btn-mcp:hover { background: var(--mcp-accent); color: #121316; }
   .btn-danger { background: rgba(255, 42, 133, 0.14); color: var(--pink); border: 1px solid var(--pink); padding: 6px 12px; border-radius: 6px; font-size: 11px; font-weight: 800; cursor: pointer; }
   .btn-danger:hover { background: var(--pink); color: #fff; }
 
@@ -57,6 +67,29 @@
     display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-family: Consolas, monospace;
     background: var(--card); border: 1px solid var(--border); padding: 5px 10px; border-radius: 6px; cursor: pointer;
   }
+
+  /* MCP Server & Tool Management */
+  .mcp-form-grid { display: grid; grid-template-columns: 180px 1fr 1fr auto; gap: 8px; align-items: center; }
+  .mcp-srv-card {
+    background: var(--card); border: 1.5px solid var(--mcp-border); border-radius: 10px;
+    padding: 12px 14px; margin-bottom: 12px; display: flex; flex-direction: column; gap: 10px;
+  }
+  .mcp-srv-hdr { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .mcp-badge {
+    font-size: 10.5px; font-family: Consolas, monospace; font-weight: 800;
+    padding: 2px 7px; border-radius: 999px; border: 1px solid var(--mcp-border);
+    background: var(--mcp-bg); color: var(--mcp-accent);
+  }
+  .mcp-badge.ok { border-color: var(--green); color: var(--green); background: rgba(61, 220, 132, 0.12); }
+  .mcp-badge.err { border-color: var(--pink); color: var(--pink); background: rgba(255, 42, 133, 0.12); }
+  .mcp-tool-list { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--border); padding-top: 10px; }
+  .mcp-tool-row {
+    display: grid; grid-template-columns: minmax(150px, 1fr) minmax(150px, 1fr) 125px; gap: 8px; align-items: center;
+    background: var(--surface-deep); border: 1px solid var(--border); border-left: 3px solid var(--mcp-accent);
+    border-radius: 7px; padding: 7px 10px; font-size: 12px;
+  }
+  .mcp-tool-raw { font-family: Consolas, monospace; font-size: 11px; color: var(--muted); }
+  .mcp-tool-desc { font-size: 11px; color: var(--muted); grid-column: 1 / -1; margin-top: 2px; }
 </style>
 </head>
 <body>
@@ -85,6 +118,7 @@
     <button class="tab-btn active" id="tab-ports" onclick="switchTab('ports')">🔌 Ports</button>
     <button class="tab-btn" id="tab-info" onclick="switchTab('info')">📊 Info</button>
     <button class="tab-btn" id="tab-layouts" onclick="switchTab('layouts')">🗂 Layouts</button>
+    <button class="tab-btn mcp-tab" id="tab-mcp" onclick="switchTab('mcp')">🔧 MCP</button>
   </div>
 
   <main>
@@ -145,13 +179,46 @@
       </div>
       <div class="section-card">
         <div class="section-hdr"><h3>Pipeline Layout Presets</h3></div>
-        <p class="hint">Save your current Home canvas (node positions, wires, and Markdown brain bindings) and one-click switch between presets.</p>
+        <p class="hint">Save your current Home canvas (node positions, wires, Markdown brains, and MCP tools) and one-click switch presets.</p>
         <div style="display:flex; gap:8px; margin-bottom:14px;">
           <input type="text" id="layout-name-inp" placeholder="Preset name (e.g. 3-Pass ThreeJS, Python Coder Loop)..." style="flex:1;" onkeydown="if(event.key==='Enter') saveCurrentLayout()">
           <button class="btn-accent" onclick="saveCurrentLayout()">💾 Save Current Layout</button>
         </div>
         <div id="layout-status" style="font-size:12px;font-family:Consolas,monospace;color:var(--green);margin-bottom:10px;display:none;"></div>
         <div id="layouts-list"></div>
+      </div>
+    </div>
+
+    <div id="view-mcp" style="display:none;">
+      <div class="section-card mcp-card" style="margin-bottom:16px;">
+        <div class="section-hdr">
+          <h3>🔧 Add MCP Server (Tools / Hands • Spec 2026-07-28)</h3>
+          <button class="btn-sm" onclick="fetchMcpCatalog(true)">↻ Refresh All Servers</button>
+        </div>
+        <p class="hint">Connect local <code>stdio</code> tools, remote <code>Streamable HTTP</code> servers, or sandboxed USB folders. External server tools default to <b>Ask Approval</b>.</p>
+        <div class="mcp-form-grid">
+          <select id="mcp-new-transport" onchange="updateMcpFormFields()">
+            <option value="stdio">stdio (Local CLI)</option>
+            <option value="http">Streamable HTTP</option>
+            <option value="builtin_fs">USB Folder Sandbox</option>
+          </select>
+          <input type="text" id="mcp-new-nick" placeholder="Server nickname (e.g. Git Tools, Web Fetch)">
+          <input type="text" id="mcp-new-target" placeholder="Command (e.g. npx, uvx, python)">
+          <button class="btn-mcp" onclick="addMcpServer()">+ Add MCP</button>
+        </div>
+        <div id="mcp-args-row" style="margin-top:8px;display:flex;gap:8px;">
+          <input type="text" id="mcp-new-args" style="flex:1;" placeholder="Arguments (space-separated, e.g. -y @modelcontextprotocol/server-filesystem G:\project)">
+        </div>
+        <div id="mcp-status-msg" style="font-size:12px;font-family:Consolas,monospace;color:var(--mcp-accent);margin-top:8px;display:none;"></div>
+      </div>
+
+      <div class="section-card mcp-card">
+        <div class="section-hdr">
+          <h3>Connected MCP Servers &amp; Tool Nicknames</h3>
+          <span class="mcp-badge" id="mcp-total-badge">0 tools ready</span>
+        </div>
+        <p class="hint">Nickname any server or tool here so it shows cleanly on <b>Home</b> and <b>Config</b>. Attach tools per node in <b>Config</b>.</p>
+        <div id="mcp-servers-list"></div>
       </div>
     </div>
   </main>
@@ -164,11 +231,12 @@ const DEFAULT_CTX = 8192;
 
 let settings = {
   provider_ports: { "llama.cpp": [8082, 8080], "Ollama": [11434], "LM Studio": [1234], "Custom OpenAI": [8000, 5000] },
-  remote_endpoints: [], context_limits: {}, fast_mode: true, theme: 'dark', wire_style: 'swirly'
+  remote_endpoints: [], context_limits: {}, fast_mode: true, theme: 'dark', wire_style: 'swirly', mcp_servers: []
 };
 let scanState = { nodes: [] };
 let telemetry = {};
 let layouts = [];
+let mcpCatalog = { servers: [], tools: [] };
 let isSaving = false;
 
 function safeId(s) { return String(s).replace(/[^A-Za-z0-9_-]/g, '_'); }
@@ -195,13 +263,193 @@ function updateAppearanceButtons() {
 }
 
 function switchTab(tab) {
-  ['ports', 'info', 'layouts'].forEach(t => {
+  ['ports', 'info', 'layouts', 'mcp'].forEach(t => {
     document.getElementById('tab-' + t).classList.toggle('active', tab === t);
     document.getElementById('view-' + t).style.display = tab === t ? 'block' : 'none';
   });
   if (tab === 'info') renderInfoModels();
   if (tab === 'layouts') fetchLayouts();
+  if (tab === 'mcp') fetchMcpCatalog(false);
 }
+
+// ---------------------------------------------------------------------------
+// MCP Tab
+// ---------------------------------------------------------------------------
+
+function showMcpStatus(msg, isErr = false) {
+  const el = document.getElementById('mcp-status-msg');
+  if (!el) return;
+  el.textContent = msg;
+  el.style.color = isErr ? 'var(--pink)' : 'var(--mcp-accent)';
+  el.style.display = 'block';
+}
+
+function updateMcpFormFields() {
+  const t = document.getElementById('mcp-new-transport').value;
+  const target = document.getElementById('mcp-new-target');
+  const argsRow = document.getElementById('mcp-args-row');
+  if (t === 'stdio') {
+    target.placeholder = 'Command (e.g. npx, uvx, python)';
+    argsRow.style.display = 'flex';
+  } else if (t === 'http') {
+    target.placeholder = 'Streamable HTTP URL (e.g. http://127.0.0.1:9330/mcp)';
+    argsRow.style.display = 'none';
+  } else {
+    target.placeholder = 'Workspace folder path (e.g. G:\\ordix usb\\outputs)';
+    argsRow.style.display = 'none';
+  }
+}
+
+async function fetchMcpCatalog(refresh = false) {
+  try {
+    const r = await fetch('/api/mcp/servers' + (refresh ? '?refresh=1' : ''));
+    if (!r.ok) return;
+    mcpCatalog = await r.json();
+    renderMcpServers();
+  } catch (e) {}
+}
+
+function renderMcpServers() {
+  const wrap = document.getElementById('mcp-servers-list');
+  const badge = document.getElementById('mcp-total-badge');
+  const srvs = mcpCatalog.servers || [];
+  const totalTools = (mcpCatalog.tools || []).length;
+  if (badge) badge.textContent = `${totalTools} active tool(s)`;
+
+  if (!srvs.length) {
+    wrap.innerHTML = '<div style="font-size:12px;color:var(--muted);">No MCP servers configured yet. Add one above.</div>';
+    return;
+  }
+
+  wrap.innerHTML = srvs.map(s => {
+    const sid = escapeHtml(s.id);
+    const stCls = s.status === 'connected' ? 'ok' : (s.status === 'error' ? 'err' : '');
+    const protoLabel = s.protocol ? `MCP ${s.protocol}` : (s.transport || 'mcp');
+    const detail = s.transport === 'http'
+      ? (s.url || '')
+      : (s.transport === 'builtin_fs' ? (s.root_dir || '') : `${s.command || ''} ${(s.args || []).join(' ')}`.trim());
+
+    const tools = s.tools || [];
+    const toolsHtml = tools.length
+      ? `<div class="mcp-tool-list">${tools.map(t => `
+          <div class="mcp-tool-row">
+            <div>
+              <div style="font-weight:800;color:var(--mcp-accent);">🔧 ${escapeHtml(t.nickname)}</div>
+              <div class="mcp-tool-raw">${escapeHtml(t.name)} • ~${t.approx_tokens} tok</div>
+            </div>
+            <input type="text" value="${escapeHtml(t.nickname)}" placeholder="Tool nickname"
+              data-sid="${sid}" data-tool="${escapeHtml(t.name)}"
+              onkeydown="if(event.key==='Enter') this.blur();"
+              onblur="updateMcpToolMeta(this.dataset.sid, this.dataset.tool, { nickname: this.value })">
+            <select data-sid="${sid}" data-tool="${escapeHtml(t.name)}"
+              onchange="updateMcpToolMeta(this.dataset.sid, this.dataset.tool, { policy: this.value })">
+              <option value="ask" ${t.policy === 'ask' ? 'selected' : ''}>⏸ Ask Approval</option>
+              <option value="auto" ${t.policy === 'auto' ? 'selected' : ''}>⚡ Auto-Allow</option>
+              <option value="disabled" ${t.policy === 'disabled' ? 'selected' : ''}>✕ Disabled</option>
+            </select>
+            ${t.description ? `<div class="mcp-tool-desc">${escapeHtml(t.description)}</div>` : ''}
+          </div>`).join('')}</div>`
+      : `<div style="font-size:11.5px;color:var(--muted);padding-top:4px;">${s.error ? `<span style="color:var(--pink);">Error: ${escapeHtml(s.error)}</span>` : 'Click ↻ Refresh to discover tools from this server.'}</div>`;
+
+    return `
+      <div class="mcp-srv-card">
+        <div class="mcp-srv-hdr">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <input type="text" value="${escapeHtml(s.nickname || s.id)}" style="width:190px;font-weight:800;border-color:var(--mcp-border);"
+              title="Server Nickname" data-sid="${sid}"
+              onkeydown="if(event.key==='Enter') this.blur();"
+              onblur="renameMcpServer(this.dataset.sid, this.value)">
+            <span class="mcp-badge">${escapeHtml(protoLabel)}</span>
+            <span class="mcp-badge ${stCls}">${escapeHtml((s.status || 'idle').toUpperCase())}</span>
+          </div>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <button class="btn-sm" data-sid="${sid}" onclick="refreshMcpServer(this.dataset.sid)">↻ Refresh</button>
+            <button class="btn-danger" data-sid="${sid}" onclick="deleteMcpServer(this.dataset.sid)">Delete</button>
+          </div>
+        </div>
+        <div style="font-family:Consolas,monospace;font-size:11px;color:var(--muted);word-break:break-all;">${escapeHtml(s.transport)} • ${escapeHtml(detail)}</div>
+        ${toolsHtml}
+      </div>`;
+  }).join('');
+}
+
+async function addMcpServer() {
+  const transport = document.getElementById('mcp-new-transport').value;
+  const nickname = document.getElementById('mcp-new-nick').value.trim();
+  const target = document.getElementById('mcp-new-target').value.trim();
+  const rawArgs = document.getElementById('mcp-new-args').value.trim();
+  if (!target) { showMcpStatus('Enter a command, URL, or folder path first.', true); return; }
+
+  const server = { nickname: nickname || target.slice(0, 24), transport, enabled: true };
+  if (transport === 'stdio') {
+    server.command = target;
+    server.args = rawArgs ? rawArgs.split(/\s+/) : [];
+  } else if (transport === 'http') {
+    server.url = target;
+  } else {
+    server.root_dir = target;
+  }
+
+  showMcpStatus('Connecting & discovering tools...');
+  const r = await fetch('/api/mcp/servers', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'save', server })
+  });
+  const d = await r.json();
+  if (r.ok && d.ok) {
+    mcpCatalog = d;
+    document.getElementById('mcp-new-nick').value = '';
+    document.getElementById('mcp-new-target').value = '';
+    document.getElementById('mcp-new-args').value = '';
+    renderMcpServers();
+    showMcpStatus(`✓ Saved MCP server "${server.nickname}"`);
+  } else {
+    showMcpStatus(d.error || 'Failed to add MCP server', true);
+  }
+}
+
+async function renameMcpServer(sid, newNick) {
+  const srv = (mcpCatalog.servers || []).find(s => s.id === sid);
+  const clean = (newNick || '').trim();
+  if (!srv || !clean || srv.nickname === clean) return;
+  const r = await fetch('/api/mcp/servers', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'save', server: { id: sid, nickname: clean } })
+  });
+  if (r.ok) { mcpCatalog = await r.json(); renderMcpServers(); showMcpStatus(`✓ Renamed server to "${clean}"`); }
+}
+
+async function refreshMcpServer(sid) {
+  showMcpStatus(`Refreshing ${sid}...`);
+  const r = await fetch('/api/mcp/servers', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'refresh', id: sid })
+  });
+  const d = await r.json();
+  mcpCatalog = d;
+  renderMcpServers();
+  showMcpStatus(d.ok ? `✓ Refreshed ${sid}` : (d.error || 'Refresh error'), !d.ok);
+}
+
+async function deleteMcpServer(sid) {
+  const r = await fetch('/api/mcp/servers', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'delete', id: sid })
+  });
+  if (r.ok) { mcpCatalog = await r.json(); renderMcpServers(); showMcpStatus(`Deleted MCP server "${sid}"`); }
+}
+
+async function updateMcpToolMeta(serverId, toolName, patch) {
+  const r = await fetch('/api/mcp/servers', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'tool_meta', server_id: serverId, tool_name: toolName, ...patch })
+  });
+  if (r.ok) { mcpCatalog = await r.json(); renderMcpServers(); }
+}
+
+// ---------------------------------------------------------------------------
+// Layouts, Ports & Info Tabs
+// ---------------------------------------------------------------------------
 
 function showLayoutStatus(msg, isWarn = false) {
   const el = document.getElementById('layout-status');
@@ -272,10 +520,7 @@ async function deleteLayoutPreset(name) {
   const r = await fetch('/api/layouts', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'delete', name })
   });
-  if (r.ok) {
-    layouts = (await r.json()).layouts || []; renderLayouts();
-    showLayoutStatus(`Deleted layout "${name}"`, true);
-  }
+  if (r.ok) { layouts = (await r.json()).layouts || []; renderLayouts(); showLayoutStatus(`Deleted layout "${name}"`, true); }
 }
 
 function renderProviders() {
@@ -482,7 +727,9 @@ async function refreshAll() {
   const params = new URLSearchParams(window.location.search);
   await refreshAll();
   renderProviders();
-  if (params.get('tab') === 'info') switchTab('info');
+  updateMcpFormFields();
+  const tab = params.get('tab');
+  if (tab && ['ports', 'info', 'layouts', 'mcp'].includes(tab)) switchTab(tab);
   setInterval(refreshAll, 3000);
 })();
 </script>

@@ -1,5 +1,5 @@
 """
-ORDIX Model Discovery, GPU Telemetry & VRAM Lifecycle Manager
+ORDIX Model Discovery, GPU Telemetry & VRAM Lifecycle Manager (v1.3)
 """
 
 from __future__ import annotations
@@ -32,6 +32,7 @@ ACTIVE_LLAMA_CTX = 8192
 ACTIVE_LLAMA_READY = False
 LAST_LOAD_ERRORS: Dict[str, str] = {}
 LOADING_STATES: Dict[str, str] = {}
+LAST_DISCOVERED: Dict[str, Dict[str, Any]] = {}
 
 _CACHED_LLAMA_CANDIDATES: Optional[List[str]] = None
 _CACHED_LLAMA_FLAGS: Dict[str, List[str]] = {}
@@ -356,6 +357,7 @@ def _probe_single_target(target: Tuple[int, str, bool]) -> List[Dict[str, Any]]:
 
 
 def probe_live_models() -> Dict[str, Any]:
+    global LAST_DISCOVERED
     ports = get_listening_ports()
     targets = [(p, h, False) for p in ports for h in ("127.0.0.1", "[::1]")]
 
@@ -378,7 +380,16 @@ def probe_live_models() -> Dict[str, Any]:
     for usb_m in _scan_usb_models():
         discovered[usb_m["uid"]] = usb_m
 
+    LAST_DISCOVERED = dict(discovered)
     return P.merge_discovered_models(discovered)
+
+
+def list_available_models(refresh: bool = False) -> List[Dict[str, Any]]:
+    if refresh or not LAST_DISCOVERED:
+        probe_live_models()
+    items = list(LAST_DISCOVERED.values())
+    items.sort(key=lambda m: (0 if m.get("live") else 1, (m.get("mid") or "").lower()))
+    return items
 
 
 def get_gpu_stats() -> str:

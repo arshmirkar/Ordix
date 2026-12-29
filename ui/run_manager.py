@@ -1,5 +1,5 @@
 """
-ORDIX Server-Side Background Run Manager & Strict llama.cpp Commit Engine (v1.2)
+ORDIX Server-Side Background Run Manager, MCP Tool Loop & Strict Commit Engine (v1.3)
 """
 
 from __future__ import annotations
@@ -23,7 +23,6 @@ def _parse_json_maybe(val: Any) -> Optional[Dict[str, Any]]:
     s = val.strip()
     if not s:
         return None
-    # Strip optional ```json ... ``` fences from non-GBNF backends
     m = re.search(r"```(?:json)?\s*([\s\S]*?)```", s, re.IGNORECASE)
     if m:
         s = m.group(1).strip()
@@ -47,7 +46,6 @@ def _fallback_commit_logs(
     spec: Dict[str, Any],
     reason: str,
 ) -> List[str]:
-    """Never let a Log starve downstream Toll/Model nodes if all strict commit tiers fail."""
     notes: List[str] = []
     excerpt = (assistant_output or "").strip()[:3000]
     if not excerpt:
@@ -205,6 +203,7 @@ class RunManager:
         unload_model_from_vram: Callable[[Dict[str, Any]], None],
         resolve_logic_nodes: Callable[[Optional[List[str]]], List[Dict[str, Any]]],
         save_cursor_updates: Callable[[List[Dict[str, Any]]], None],
+        mcp_manager: Any = None,
     ):
         self.load_state = load_state
         self.load_settings = load_settings
@@ -223,9 +222,14 @@ class RunManager:
         self.unload_model_from_vram = unload_model_from_vram
         self.resolve_logic_nodes = resolve_logic_nodes
         self.save_cursor_updates = save_cursor_updates
+        self.mcp_manager = mcp_manager
 
         self.lock = threading.Lock()
         self.cond = threading.Condition(self.lock)
+        self._approval_event = threading.Event()
+        self._approval_decision: Dict[str, Any] = {}
+        self._run_allowed_tools: set[str] = set()
+
         self.active_run: Dict[str, Any] = {
             "run_id": None,
             "status": "idle",
@@ -235,6 +239,7 @@ class RunManager:
             "node_outputs": {},
             "active_edges": [],
             "toll_progress": {},
+            "pending_approval": None,
             "steps_log": [],
             "swarm": [],
             "current_output": "",
@@ -276,7 +281,68 @@ class RunManager:
             return json.loads(json.dumps(self.active_run))
 
     def stop(self) -> None:
-        self._update(status="stopped", active_edges=[], status_text="Stopped via Ans Now")
+        self._approval_decision = {"action": "deny"}
+        self._approval_event.set()
+        self._update(
+            status="stopped",
+            active_edges=[],
+            pending_approval=None,
+            status_text="Stopped via Ans Now",
+        )
+
+    def resolve_approval(self, approval_id: str, action: str) -> bool:
+        with self.lock:
+            pa = self.active_run.get("pending_approval")
+            if not pa or pa.get("approval_id") != approval_id:
+                return False
+        self._approval_decision = {"approval_id": approval_id, "action": action}
+        self._approval_event.set()
+        return True
+
+    def _request_approval(
+        self,
+        run_id: str,
+        node: Dict[str, Any],
+        tool_meta: Dict[str, Any],
+        arguments: Dict[str, Any],
+    ) -> str:
+        approval_id = f"apr_{uuid.uuid4().hex[:8]}"
+        nid = node["id"]
+        disp = (node.get("nickname") or "").strip() or node.get("title") or "Model"
+        self._approval_event.clear()
+        self._approval_decision = {}
+
+        def _set_pending(ar: Dict[str, Any]):
+            ar["node_status"][nid] = "approval"
+            ar["status_text"] = f"⏸ Approval needed: {tool_meta['nickname']}"
+            ar["pending_approval"] = {
+                "approval_id": approval_id,
+                "run_id": run_id,
+                "node_id": nid,
+                "node_name": disp,
+                "server_id": tool_meta["server_id"],
+                "server_nickname": tool_meta["server_nickname"],
+                "tool_uid": tool_meta["uid"],
+                "tool_name": tool_meta["name"],
+                "tool_nickname": tool_meta["nickname"],
+                "arguments": arguments,
+            }
+
+        self._mutate(_set_pending, run_id=run_id)
+
+        while not self._approval_event.wait(timeout=0.4):
+            if self._is_aborted(run_id):
+                self._update(run_id, pending_approval=None)
+                return "deny"
+
+        action = (self._approval_decision.get("action") or "deny").lower()
+
+        def _clear_pending(ar: Dict[str, Any]):
+            ar["pending_approval"] = None
+            ar["node_status"][nid] = "working"
+
+        self._mutate(_clear_pending, run_id=run_id)
+        return action
 
     def stream_sse(self, handler: Any) -> None:
         handler.send_response(200)
@@ -407,7 +473,7 @@ class RunManager:
         reasoning_out: List[str] = []
         gen_tokens = 0
         last_ping = 0.0
-        last_emit = 0.0  # Declared ONCE outside the streaming loop!
+        last_emit = 0.0
 
         def _flush_stream(force: bool = False) -> None:
             nonlocal last_emit
@@ -420,6 +486,65 @@ class RunManager:
                     ar["swarm"][swarm_idx].__setitem__("output", j),
                 ), run_id=run_id)
 
+        scoped_uids = [] if learn_mode else list(node.get("mcp_tools") or [])
+        openai_tools, tool_dispatch = (
+            self.mcp_manager.build_scoped_openai_tools(scoped_uids)
+            if (self.mcp_manager and scoped_uids)
+            else ([], {})
+        )
+        max_hops = max(1, min(15, int(node.get("max_tool_hops") or 5)))
+
+        def _execute_tool_calls(calls: List[Dict[str, Any]], msgs: List[Dict[str, Any]], is_ollama: bool) -> None:
+            for tc in calls:
+                if self._is_aborted(run_id):
+                    break
+                tc_id = tc.get("id") or f"call_{uuid.uuid4().hex[:6]}"
+                fn_obj = tc.get("function") or {}
+                fn_name = fn_obj.get("name") or ""
+                raw_args = fn_obj.get("arguments")
+                if isinstance(raw_args, dict):
+                    args_dict = raw_args
+                elif isinstance(raw_args, str) and raw_args.strip():
+                    args_dict = _parse_json_maybe(raw_args) or {}
+                else:
+                    args_dict = {}
+
+                meta = tool_dispatch.get(fn_name)
+                if not meta:
+                    result_text = f"[MCP Error: unknown or unauthorized tool '{fn_name}']"
+                    label = fn_name
+                else:
+                    label = meta["nickname"]
+                    pol = meta.get("policy", "ask")
+                    allowed = (pol == "auto") or (meta["uid"] in self._run_allowed_tools)
+                    if pol == "disabled":
+                        result_text = f"[MCP Error: tool '{label}' is disabled]"
+                    else:
+                        if not allowed:
+                            decision = self._request_approval(run_id, node, meta, args_dict)
+                            if decision == "allow_run":
+                                self._run_allowed_tools.add(meta["uid"])
+                                allowed = True
+                            elif decision == "allow":
+                                allowed = True
+                        if not allowed:
+                            result_text = f"User denied permission to run '{label}'."
+                        else:
+                            self._update(run_id, status_text=f"🔧 Running {label}...")
+                            result_text = self.mcp_manager.call_tool(meta["server_id"], meta["name"], args_dict)
+
+                cap = max(1200, min(6000, desired_ctx))
+                if len(result_text) > cap:
+                    result_text = result_text[:cap] + "\n...[truncated]"
+
+                trace_line = f"🔧 {label}({json.dumps(args_dict, ensure_ascii=False)[:140]}) → {result_text[:180]}"
+                self._mutate(lambda ar, tl=trace_line: ar["steps_log"].append(tl), run_id=run_id)
+
+                if is_ollama:
+                    msgs.append({"role": "tool", "content": result_text})
+                else:
+                    msgs.append({"role": "tool", "tool_call_id": tc_id, "name": fn_name, "content": result_text})
+
         try:
             if kind in ("openai", "lmstudio", "llamacpp_router"):
                 content: Any = (
@@ -427,84 +552,175 @@ class RunManager:
                     if image
                     else full_prompt
                 )
-                payload: Dict[str, Any] = {
-                    "model": model_api_id,
-                    "messages": [{"role": "user", "content": content}],
-                    "max_tokens": max_out_tokens,
-                    "stream": True,
-                }
-                if fast_mode and kind == "llamacpp_router":
-                    payload["reasoning_budget"] = 0
-                    payload["chat_template_kwargs"] = {"enable_thinking": False}
+                messages: List[Dict[str, Any]] = [{"role": "user", "content": content}]
+                total_passes = (max_hops + 1) if openai_tools else 1
 
-                req = urllib.request.Request(
-                    f"{node['url']}/v1/chat/completions",
-                    data=json.dumps(payload).encode("utf-8"),
-                    headers={"Content-Type": "application/json"},
-                    method="POST",
-                )
-                with self.local_opener.open(req, timeout=180) as r:
-                    for raw_line in r:
-                        if self._is_aborted(run_id):
-                            break
-                        line = raw_line.decode("utf-8", errors="ignore").strip()
-                        if not line.startswith("data:"):
-                            continue
-                        data_str = line[5:].strip()
-                        if data_str == "[DONE]":
-                            break
-                        try:
-                            chunk = json.loads(data_str)
-                            delta = (chunk.get("choices") or [{}])[0].get("delta") or {}
-                            tok = delta.get("content") or ""
-                            rtok = delta.get("reasoning_content") or ""
-                            if tok:
-                                full_out.append(tok)
-                                gen_tokens += 1
-                                _flush_stream(False)
-                            elif rtok:
-                                reasoning_out.append(rtok)
-                                gen_tokens += 1
-                                now = time.monotonic()
-                                if now - last_ping > 0.7:
-                                    last_ping = now
-                                    self._update(run_id, status_text=f"🧠 Thinking ({len(reasoning_out)} tok)...")
-                        except Exception:
-                            pass
+                for hop in range(total_passes):
+                    if self._is_aborted(run_id):
+                        break
+                    allow_tools_this_hop = bool(openai_tools) and (hop < max_hops)
+                    hop_out: List[str] = []
+                    tc_accum: Dict[int, Dict[str, Any]] = {}
+                    payload: Dict[str, Any] = {
+                        "model": model_api_id,
+                        "messages": messages,
+                        "max_tokens": max_out_tokens,
+                        "stream": True,
+                    }
+                    if allow_tools_this_hop:
+                        payload["tools"] = openai_tools
+                        payload["tool_choice"] = "auto"
+                    if fast_mode and kind == "llamacpp_router":
+                        payload["reasoning_budget"] = 0
+                        payload["chat_template_kwargs"] = {"enable_thinking": False}
+
+                    req = urllib.request.Request(
+                        f"{node['url']}/v1/chat/completions",
+                        data=json.dumps(payload).encode("utf-8"),
+                        headers={"Content-Type": "application/json"},
+                        method="POST",
+                    )
+                    with self.local_opener.open(req, timeout=180) as r:
+                        for raw_line in r:
+                            if self._is_aborted(run_id):
+                                break
+                            line = raw_line.decode("utf-8", errors="ignore").strip()
+                            if not line.startswith("data:"):
+                                continue
+                            data_str = line[5:].strip()
+                            if data_str == "[DONE]":
+                                break
+                            try:
+                                chunk = json.loads(data_str)
+                                delta = (chunk.get("choices") or [{}])[0].get("delta") or {}
+                                tok = delta.get("content") or ""
+                                rtok = delta.get("reasoning_content") or ""
+                                for tc_delta in (delta.get("tool_calls") or []):
+                                    idx_tc = int(tc_delta.get("index", 0))
+                                    slot = tc_accum.setdefault(
+                                        idx_tc,
+                                        {"id": "", "type": "function", "function": {"name": "", "arguments": ""}},
+                                    )
+                                    if tc_delta.get("id"):
+                                        slot["id"] = tc_delta["id"]
+                                    fn_d = tc_delta.get("function") or {}
+                                    if fn_d.get("name"):
+                                        slot["function"]["name"] += fn_d["name"]
+                                    if fn_d.get("arguments"):
+                                        slot["function"]["arguments"] += fn_d["arguments"]
+                                if tok:
+                                    hop_out.append(tok)
+                                    full_out.append(tok)
+                                    gen_tokens += 1
+                                    _flush_stream(False)
+                                elif rtok:
+                                    reasoning_out.append(rtok)
+                                    gen_tokens += 1
+                                    now = time.monotonic()
+                                    if now - last_ping > 0.7:
+                                        last_ping = now
+                                        self._update(run_id, status_text=f"🧠 Thinking ({len(reasoning_out)} tok)...")
+                            except Exception:
+                                pass
+
+                    ordered_calls = [tc_accum[k] for k in sorted(tc_accum)] if tc_accum else []
+                    if not ordered_calls or not allow_tools_this_hop:
+                        break
+
+                    assistant_text = "".join(hop_out)
+                    messages.append({
+                        "role": "assistant",
+                        "content": assistant_text or None,
+                        "tool_calls": ordered_calls,
+                    })
+                    _execute_tool_calls(ordered_calls, messages, is_ollama=False)
+                    full_out.clear()
+                    self._update(run_id, status_text=f"Streaming {node['title']} (hop {hop + 2})...")
 
             elif kind == "ollama":
-                payload = {
-                    "model": model_api_id,
-                    "prompt": full_prompt,
-                    "keep_alive": "10m",
-                    "stream": True,
-                    "options": {"num_ctx": desired_ctx, "num_predict": max_out_tokens},
-                }
-                if image:
-                    payload["images"] = [image.split(",", 1)[1] if "," in image else image]
-
-                req = urllib.request.Request(
-                    f"{node['url']}/api/generate",
-                    data=json.dumps(payload).encode("utf-8"),
-                    headers={"Content-Type": "application/json"},
-                    method="POST",
-                )
-                with self.local_opener.open(req, timeout=180) as r:
-                    for raw_line in r:
+                if openai_tools:
+                    o_msgs: List[Dict[str, Any]] = [{"role": "user", "content": full_prompt}]
+                    if image:
+                        o_msgs[0]["images"] = [image.split(",", 1)[1] if "," in image else image]
+                    for hop in range(max_hops + 1):
                         if self._is_aborted(run_id):
                             break
-                        line = raw_line.decode("utf-8", errors="ignore").strip()
-                        if not line:
-                            continue
-                        try:
-                            chunk = json.loads(line)
-                            tok = chunk.get("response") or ""
-                            if tok:
-                                full_out.append(tok)
-                                gen_tokens += 1
-                                _flush_stream(False)
-                        except Exception:
-                            pass
+                        allow_tools_this_hop = hop < max_hops
+                        hop_out = []
+                        hop_calls: List[Dict[str, Any]] = []
+                        payload = {
+                            "model": model_api_id,
+                            "messages": o_msgs,
+                            "keep_alive": "10m",
+                            "stream": True,
+                            "options": {"num_ctx": desired_ctx, "num_predict": max_out_tokens},
+                        }
+                        if allow_tools_this_hop:
+                            payload["tools"] = openai_tools
+                        req = urllib.request.Request(
+                            f"{node['url']}/api/chat",
+                            data=json.dumps(payload).encode("utf-8"),
+                            headers={"Content-Type": "application/json"},
+                            method="POST",
+                        )
+                        with self.local_opener.open(req, timeout=180) as r:
+                            for raw_line in r:
+                                if self._is_aborted(run_id):
+                                    break
+                                line = raw_line.decode("utf-8", errors="ignore").strip()
+                                if not line:
+                                    continue
+                                try:
+                                    chunk = json.loads(line)
+                                    msg_c = chunk.get("message") or {}
+                                    if msg_c.get("tool_calls"):
+                                        hop_calls.extend(msg_c["tool_calls"])
+                                    tok = msg_c.get("content") or ""
+                                    if tok:
+                                        hop_out.append(tok)
+                                        full_out.append(tok)
+                                        gen_tokens += 1
+                                        _flush_stream(False)
+                                except Exception:
+                                    pass
+                        if not hop_calls or not allow_tools_this_hop:
+                            break
+                        o_msgs.append({"role": "assistant", "content": "".join(hop_out), "tool_calls": hop_calls})
+                        _execute_tool_calls(hop_calls, o_msgs, is_ollama=True)
+                        full_out.clear()
+                        self._update(run_id, status_text=f"Streaming {node['title']} (hop {hop + 2})...")
+                else:
+                    payload = {
+                        "model": model_api_id,
+                        "prompt": full_prompt,
+                        "keep_alive": "10m",
+                        "stream": True,
+                        "options": {"num_ctx": desired_ctx, "num_predict": max_out_tokens},
+                    }
+                    if image:
+                        payload["images"] = [image.split(",", 1)[1] if "," in image else image]
+                    req = urllib.request.Request(
+                        f"{node['url']}/api/generate",
+                        data=json.dumps(payload).encode("utf-8"),
+                        headers={"Content-Type": "application/json"},
+                        method="POST",
+                    )
+                    with self.local_opener.open(req, timeout=180) as r:
+                        for raw_line in r:
+                            if self._is_aborted(run_id):
+                                break
+                            line = raw_line.decode("utf-8", errors="ignore").strip()
+                            if not line:
+                                continue
+                            try:
+                                chunk = json.loads(line)
+                                tok = chunk.get("response") or ""
+                                if tok:
+                                    full_out.append(tok)
+                                    gen_tokens += 1
+                                    _flush_stream(False)
+                            except Exception:
+                                pass
         except Exception as exc:
             full_out.append(f"\n[Error: {exc}]")
 
@@ -575,6 +791,10 @@ class RunManager:
             for tid, q in toll_totals.items()
         }
 
+        self._run_allowed_tools.clear()
+        self._approval_decision = {}
+        self._approval_event.clear()
+
         with self.cond:
             self.active_run.update({
                 "run_id": run_id,
@@ -585,6 +805,7 @@ class RunManager:
                 "node_outputs": {},
                 "active_edges": [],
                 "toll_progress": init_tolls,
+                "pending_approval": None,
                 "steps_log": [],
                 "swarm": [],
                 "current_output": "",
@@ -707,11 +928,19 @@ class RunManager:
                     run_id,
                     status=final_status,
                     active_edges=[],
+                    pending_approval=None,
                     current_output=final_output,
                     status_text=f"{last_spd} tok/s • +{total_tok} tok" if final_status == "done" else "Stopped via Ans Now",
                 )
             except Exception as exc:
-                self._update(run_id, status="error", active_edges=[], current_output=f"[Error: {exc}]", status_text="Error")
+                self._update(
+                    run_id,
+                    status="error",
+                    active_edges=[],
+                    pending_approval=None,
+                    current_output=f"[Error: {exc}]",
+                    status_text="Error",
+                )
 
         threading.Thread(target=_worker, daemon=True).start()
         return self.get_snapshot()

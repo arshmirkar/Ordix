@@ -6,31 +6,37 @@
 <link rel="stylesheet" href="/static/common.css">
 <style>
   main { flex: 1; padding: 24px 32px; overflow-y: auto; }
-  .page-hdr { display: flex; justify-content: space-between; align-items: center; gap: 14px; margin-bottom: 18px; }
+  .page-hdr { display: flex; justify-content: space-between; align-items: center; gap: 14px; margin-bottom: 18px; flex-wrap: wrap; }
   .page-hdr h2 { margin: 0; font-size: 18px; letter-spacing: 0.5px; }
   .page-hdr p { margin: 4px 0 0; font-size: 12px; color: var(--muted); }
 
   .model-row {
     background: var(--card); border: 1.5px solid var(--border); border-radius: 12px;
-    padding: 16px 20px; margin-bottom: 14px; display: flex; align-items: flex-start; gap: 20px;
-    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.22);
+    padding: 16px 18px; margin-bottom: 14px; display: flex; align-items: stretch; gap: 18px;
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.22); flex-wrap: wrap;
   }
   .model-box {
-    width: 240px; min-width: 240px; background: var(--surface-deep); border: 1px solid var(--border);
-    border-radius: 9px; padding: 12px 14px;
+    width: 240px; min-width: 225px; background: var(--surface-deep); border: 1px solid var(--border);
+    border-radius: 9px; padding: 12px 14px; display: flex; flex-direction: column; justify-content: space-between; gap: 10px;
   }
   .model-engine { font-size: 10px; font-weight: 800; color: var(--pink); letter-spacing: 1px; }
   .model-name { font-size: 15px; font-weight: 700; margin-top: 4px; word-break: break-all; }
   .model-sub { font-size: 11px; color: var(--muted); font-family: Consolas, monospace; margin-top: 4px; }
+  .switch-btn {
+    width: 100%; background: var(--card); border: 1px solid var(--orange); color: var(--orange);
+    padding: 6px 10px; border-radius: 6px; font-size: 11.5px; font-weight: 800; cursor: pointer;
+    display: flex; align-items: center; justify-content: center; gap: 6px; transition: 0.15s;
+  }
+  .switch-btn:hover { background: var(--orange); color: #fff; }
 
-  .path-zone { flex: 1; display: flex; flex-direction: column; gap: 12px; }
+  .path-zone { flex: 1; min-width: 280px; display: flex; flex-direction: column; gap: 11px; }
   .path-strip { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-  .path-label { font-size: 13px; font-weight: 800; color: var(--orange); margin-right: 4px; font-family: Consolas, monospace; }
+  .path-label { font-size: 12.5px; font-weight: 800; color: var(--orange); margin-right: 2px; font-family: Consolas, monospace; }
 
   .path-pill {
     display: inline-flex; align-items: center; gap: 6px;
     background: var(--surface-deep); border: 1.5px solid var(--border); color: var(--text);
-    padding: 5px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; cursor: pointer; transition: 0.15s;
+    padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; cursor: pointer; transition: 0.15s;
   }
   .path-pill:hover { border-color: var(--pink); }
   .path-pill.selected {
@@ -38,12 +44,12 @@
     border-color: var(--orange); color: var(--text);
   }
 
-  .slot-box { background: var(--surface-deep); border: 1px solid var(--border); border-radius: 9px; padding: 12px 14px; max-width: 440px; }
+  .slot-box { background: var(--surface-deep); border: 1px solid var(--border); border-radius: 9px; padding: 11px 13px; max-width: 440px; }
   .assigned-chip {
     display: inline-flex; align-items: center; gap: 10px;
     background: linear-gradient(90deg, rgba(255, 107, 26, 0.22), rgba(255, 42, 133, 0.18));
     border: 1.5px solid var(--orange); color: var(--text);
-    padding: 7px 12px; border-radius: 8px; font-size: 13px; font-weight: 700;
+    padding: 6px 11px; border-radius: 8px; font-size: 12.5px; font-weight: 700;
   }
   .chip-x {
     background: rgba(255, 42, 133, 0.18); border: 1px solid var(--pink); color: var(--pink);
@@ -54,7 +60,7 @@
   .search-wrap { display: flex; flex-direction: column; gap: 8px; }
   .search-inp {
     width: 100%; background: var(--card); border: 1.5px solid var(--orange); color: var(--text);
-    padding: 8px 11px; border-radius: 7px; font-size: 13px; outline: none;
+    padding: 7px 10px; border-radius: 7px; font-size: 12.5px; outline: none;
   }
   .recent-lbl { font-size: 11px; color: var(--muted); font-family: Consolas, monospace; }
   .brain-opt-list { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -63,6 +69,67 @@
     padding: 5px 10px; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer;
   }
   .brain-opt:hover { border-color: var(--pink); color: var(--pink); }
+
+  /* Right-Hand Yellow MCP Selection Bracket */
+  .mcp-bracket {
+    width: 230px; min-width: 210px; background: var(--surface-deep);
+    border: 1.5px solid var(--mcp-border); border-radius: 10px; padding: 11px 12px;
+    display: flex; flex-direction: column; gap: 8px; cursor: pointer; transition: 0.15s;
+  }
+  .mcp-bracket:hover { border-color: var(--mcp-accent); box-shadow: 0 0 14px var(--mcp-bg); }
+  .mcp-bracket-hdr { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding-bottom: 6px; border-bottom: 1px solid var(--border); }
+  .mcp-title { font-size: 13px; font-weight: 800; color: var(--mcp-accent); font-family: Consolas, monospace; letter-spacing: 0.5px; }
+  .mcp-count-box {
+    min-width: 26px; text-align: center; font-family: Consolas, monospace; font-size: 12px; font-weight: 800;
+    color: var(--mcp-accent); background: var(--mcp-bg); border: 1.5px solid var(--mcp-accent); border-radius: 5px; padding: 1px 6px;
+  }
+  .mcp-mini-list { display: flex; flex-direction: column; gap: 5px; flex: 1; }
+  .mcp-mini-item {
+    font-size: 11.5px; font-family: Consolas, monospace; color: var(--text);
+    background: var(--card); border: 1px solid var(--border); border-left: 3px solid var(--mcp-accent);
+    padding: 4px 7px; border-radius: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .mcp-mini-item.recent { border-left-style: dashed; color: var(--muted); }
+  .mcp-bracket-foot { font-size: 10.5px; font-family: Consolas, monospace; color: var(--mcp-accent); text-align: right; opacity: 0.9; }
+
+  /* Modals (Switch Model + MCP Dashboard) */
+  .modal-bg {
+    position: fixed; inset: 0; background: rgba(0, 0, 0, 0.72); display: none;
+    align-items: center; justify-content: center; z-index: 60;
+  }
+  .modal-bg.open { display: flex; }
+  .modal-box {
+    width: 560px; max-width: 92vw; max-height: 82vh; background: var(--panel);
+    border: 1.5px solid var(--orange); border-radius: 12px; display: flex; flex-direction: column; overflow: hidden;
+  }
+  .modal-box.mcp-modal { border-color: var(--mcp-accent); width: 620px; }
+  .modal-hdr {
+    padding: 12px 16px; background: var(--card); border-bottom: 1px solid var(--border);
+    display: flex; justify-content: space-between; align-items: center; gap: 10px;
+  }
+  .modal-body { padding: 14px 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+  .btn-xs { background: var(--surface-deep); border: 1px solid var(--border); color: var(--text); padding: 4px 10px; border-radius: 5px; font-size: 11.5px; font-weight: 700; cursor: pointer; }
+  .btn-xs:hover { border-color: var(--orange); color: var(--orange); }
+
+  .pick-row {
+    display: flex; justify-content: space-between; align-items: center; gap: 10px;
+    background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 9px 12px;
+    cursor: pointer; transition: 0.12s;
+  }
+  .pick-row:hover { border-color: var(--orange); }
+  .mcp-modal .pick-row.selected { border-color: var(--mcp-accent); background: var(--mcp-bg); }
+  .mcp-modal .pick-row:hover { border-color: var(--mcp-accent); }
+  .pick-tag {
+    font-size: 10.5px; font-family: Consolas, monospace; font-weight: 800;
+    padding: 2px 7px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); white-space: nowrap;
+  }
+  .pick-tag.clone { border-color: var(--pink); color: var(--pink); }
+  .pick-tag.base { border-color: var(--green); color: var(--green); }
+  .mcp-toggle-box {
+    width: 28px; height: 28px; border-radius: 6px; display: flex; align-items: center; justify-content: center;
+    font-weight: 900; font-size: 14px; border: 1.5px solid var(--border); background: var(--surface-deep); color: var(--muted); flex-shrink: 0;
+  }
+  .pick-row.selected .mcp-toggle-box { border-color: var(--mcp-accent); background: var(--mcp-accent); color: #121316; }
 </style>
 </head>
 <body>
@@ -89,15 +156,50 @@
   <main>
     <div class="page-hdr">
       <div>
-        <h2>Node → .md Brain &amp; Clone Names</h2>
-        <p>Assign one Markdown brain directly to each model or clone, and optionally nickname clones for your pipeline.</p>
+        <h2>Node → Model Switch, .md Brain &amp; MCP Tools</h2>
+        <p>Switch models in-place (auto Base or Clone), bind a Markdown brain, and click any yellow <b>MCP</b> bracket to scope tools per node.</p>
       </div>
       <input type="text" id="cfg-node-search" class="search-inp" style="max-width:280px;"
-        placeholder="🔍 Search node, model, or brain..."
+        placeholder="🔍 Search node, model, brain, or MCP..."
         oninput="configNodeFilter = this.value.trim().toLowerCase(); renderRows();">
     </div>
     <div id="models-container"></div>
   </main>
+</div>
+
+<!-- Switch Model Modal -->
+<div class="modal-bg" id="switch-modal" onclick="if(event.target===this) closeSwitchModal()">
+  <div class="modal-box">
+    <div class="modal-hdr">
+      <span id="sw-title" style="font-weight:800;color:var(--orange);">⇄ Switch Model</span>
+      <button class="btn-xs" onclick="closeSwitchModal()">✕</button>
+    </div>
+    <div class="modal-body">
+      <input type="text" id="sw-search" class="search-inp" placeholder="🔍 Search models currently on this device..." oninput="renderSwitchList()">
+      <div id="sw-list" style="display:flex;flex-direction:column;gap:7px;"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Yellow MCP Tools Selection Dashboard -->
+<div class="modal-bg" id="mcp-modal" onclick="if(event.target===this) closeMcpModal()">
+  <div class="modal-box mcp-modal">
+    <div class="modal-hdr">
+      <div>
+        <span id="mcp-dash-title" style="font-weight:800;color:var(--mcp-accent);">🔧 MCP Tools Dashboard</span>
+        <span id="mcp-dash-budget" class="pick-tag" style="margin-left:8px;border-color:var(--mcp-border);color:var(--mcp-accent);">0 tools • ~0 tok</span>
+      </div>
+      <div style="display:flex;gap:6px;align-items:center;">
+        <a class="btn-xs" href="/settings?tab=mcp" style="text-decoration:none;border-color:var(--mcp-border);color:var(--mcp-accent);">+ Manage MCP</a>
+        <button class="btn-xs" onclick="closeMcpModal()">✕</button>
+      </div>
+    </div>
+    <div class="modal-body">
+      <input type="text" id="mcp-dash-search" class="search-inp" style="border-color:var(--mcp-accent);"
+        placeholder="🔍 Search MCP tools by nickname, name, or server..." oninput="renderMcpDashboard()">
+      <div id="mcp-dash-list" style="display:flex;flex-direction:column;gap:7px;"></div>
+    </div>
+  </div>
 </div>
 
 <script src="/static/common.js"></script>
@@ -107,11 +209,16 @@ const getNodeBrain = ORDIX.getNodeBrain;
 
 let state = { nodes: [], edges: [] };
 let availableBrains = [];
+let mcpToolsCatalog = [];
+let availableModels = [];
 let searchModeByNode = {};
 let searchQueryByNode = {};
 let isSaving = false;
 let lastSignature = '';
 let configNodeFilter = '';
+
+let switchingNodeIdx = null;
+let mcpDashNodeIdx = null;
 
 function getNodeDisplayName(node) {
   const nick = (node.nickname || '').trim();
@@ -130,6 +237,28 @@ function recordRecentBrain(name) {
   const rec = getRecentBrains().filter(x => x !== name);
   rec.unshift(name);
   localStorage.setItem('ordix_recent_brains', JSON.stringify(rec.slice(0, 3)));
+}
+
+function getRecentMcpTools() {
+  try { return JSON.parse(localStorage.getItem('ordix_recent_mcp_tools') || '[]'); }
+  catch (e) { return []; }
+}
+
+function recordRecentMcpTool(uid) {
+  if (!uid) return;
+  const rec = getRecentMcpTools().filter(x => x !== uid);
+  rec.unshift(uid);
+  localStorage.setItem('ordix_recent_mcp_tools', JSON.stringify(rec.slice(0, 5)));
+}
+
+function getToolMeta(uid) {
+  return mcpToolsCatalog.find(t => t.uid === uid) || null;
+}
+
+function getToolLabel(uid) {
+  const m = getToolMeta(uid);
+  if (m) return m.nickname || m.name;
+  return uid.includes('::') ? uid.split('::', 2)[1] : uid;
 }
 
 function getBrainMatches(query) {
@@ -162,16 +291,24 @@ function renderBrainOptionsHtml(nodeIdx, query) {
 
 async function pollData(forceRender = false) {
   if (isSaving) return;
+  const modalOpen = document.getElementById('switch-modal').classList.contains('open')
+    || document.getElementById('mcp-modal').classList.contains('open');
+  if (modalOpen && !forceRender) return;
+
   try {
-    const [scanRes, brainsRes] = await Promise.all([fetch('/api/scan'), fetch('/api/brains')]);
+    const [scanRes, brainsRes, mcpRes] = await Promise.all([
+      fetch('/api/scan'), fetch('/api/brains'), fetch('/api/mcp/servers')
+    ]);
     if (!scanRes.ok || !brainsRes.ok || isSaving) return;
     const scanData = await scanRes.json();
     const brainsData = await brainsRes.json();
+    const mcpData = mcpRes.ok ? await mcpRes.json() : { tools: [] };
     document.getElementById('gpu-stat').textContent = scanData.gpu || 'Local GPU Ready';
 
     const nextState = scanData.state || { nodes: [], edges: [] };
     const nextBrains = (brainsData.brains || []).map(b => b.name);
-    const sig = JSON.stringify({ state: nextState, brains: nextBrains });
+    const nextTools = mcpData.tools || [];
+    const sig = JSON.stringify({ state: nextState, brains: nextBrains, tools: nextTools });
 
     const container = document.getElementById('models-container');
     const isTypingInput = container && container.contains(document.activeElement) && document.activeElement.tagName === 'INPUT';
@@ -179,6 +316,7 @@ async function pollData(forceRender = false) {
 
     state = nextState;
     availableBrains = nextBrains;
+    mcpToolsCatalog = nextTools;
     if (forceRender || sig !== lastSignature) {
       lastSignature = sig;
       renderRows();
@@ -196,7 +334,7 @@ async function saveState() {
     if (resp.ok) {
       const data = await resp.json();
       if (data && data.state) state = data.state;
-      lastSignature = JSON.stringify({ state, brains: availableBrains });
+      lastSignature = JSON.stringify({ state, brains: availableBrains, tools: mcpToolsCatalog });
       document.getElementById('save-status').textContent = 'Saved ✓';
     } else {
       document.getElementById('save-status').textContent = 'Save Error';
@@ -226,6 +364,15 @@ async function saveContextLimit(nodeIdx, val) {
   if (Number(node.context_limit) === num) return;
   node.context_limit = num;
   renderRows();
+  await saveState();
+}
+
+async function saveMaxHops(nodeIdx, val) {
+  const node = state.nodes[nodeIdx];
+  if (!node) return;
+  const num = Math.max(1, Math.min(15, parseInt(val, 10) || 5));
+  if (Number(node.max_tool_hops || 5) === num) return;
+  node.max_tool_hops = num;
   await saveState();
 }
 
@@ -271,14 +418,194 @@ function handleSearchKeydown(event, nodeIdx) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// ⇄ Switch Model Modal (Auto Base vs Clone)
+// ---------------------------------------------------------------------------
+
+async function openSwitchModal(nodeIdx) {
+  const node = state.nodes[nodeIdx];
+  if (!node) return;
+  switchingNodeIdx = nodeIdx;
+  document.getElementById('sw-title').textContent = `⇄ Switch Model for "${getNodeDisplayName(node)}"`;
+  document.getElementById('sw-search').value = '';
+  document.getElementById('sw-list').innerHTML = '<div class="recent-lbl">Scanning models on device...</div>';
+  document.getElementById('switch-modal').classList.add('open');
+  document.getElementById('sw-search').focus();
+
+  try {
+    const r = await fetch('/api/models/available?refresh=1');
+    const d = r.ok ? await r.json() : { models: [] };
+    availableModels = d.models || [];
+  } catch (e) { availableModels = []; }
+  renderSwitchList();
+}
+
+function closeSwitchModal() {
+  switchingNodeIdx = null;
+  document.getElementById('switch-modal').classList.remove('open');
+}
+
+function renderSwitchList() {
+  const list = document.getElementById('sw-list');
+  const node = state.nodes[switchingNodeIdx];
+  if (!node) return;
+  const q = (document.getElementById('sw-search').value || '').trim().toLowerCase();
+  const matches = availableModels.filter(m => !q || (m.mid || '').toLowerCase().includes(q) || (m.engine || '').toLowerCase().includes(q));
+
+  if (!matches.length) {
+    list.innerHTML = '<div class="recent-lbl">No models found on device matching that query.</div>';
+    return;
+  }
+
+  const otherSourceIds = new Set(
+    state.nodes
+      .filter(n => n.id !== node.id && !n.demo && n.kind !== 'logic')
+      .map(n => n.source_id || n.id)
+  );
+  const currentSrc = node.source_id || node.id;
+
+  list.innerHTML = matches.map(m => {
+    const isCurrent = !node.demo && m.uid === currentSrc;
+    const willClone = otherSourceIds.has(m.uid);
+    const badge = isCurrent
+      ? '<span class="pick-tag">CURRENT</span>'
+      : (willClone ? '<span class="pick-tag clone">→ CLONE</span>' : '<span class="pick-tag base">→ BASE NODE</span>');
+    return `
+      <div class="pick-row" data-uid="${escapeHtml(m.uid)}" onclick="confirmSwitchModel(this.dataset.uid)">
+        <div>
+          <div style="font-weight:700;font-size:13px;">${escapeHtml(m.mid)}</div>
+          <div class="recent-lbl">${escapeHtml(m.engine)} • ${escapeHtml(m.sub || '')}</div>
+        </div>
+        ${badge}
+      </div>`;
+  }).join('');
+}
+
+async function confirmSwitchModel(targetUid) {
+  const node = state.nodes[switchingNodeIdx];
+  if (!node) return;
+  isSaving = true;
+  document.getElementById('save-status').textContent = 'Switching...';
+  try {
+    const r = await fetch('/api/node/switch_model', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ node_id: node.id, target_uid: targetUid })
+    });
+    const d = await r.json();
+    if (r.ok && d.ok && d.state) {
+      state = d.state;
+      lastSignature = JSON.stringify({ state, brains: availableBrains, tools: mcpToolsCatalog });
+      closeSwitchModal();
+      renderRows();
+      document.getElementById('save-status').textContent = 'Switched ✓';
+    } else {
+      alert(d.error || 'Switch failed');
+    }
+  } finally {
+    isSaving = false;
+    setTimeout(() => { document.getElementById('save-status').textContent = 'Synced'; }, 1000);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Yellow MCP Tools Selection Dashboard Modal
+// ---------------------------------------------------------------------------
+
+async function openMcpModal(nodeIdx) {
+  const node = state.nodes[nodeIdx];
+  if (!node) return;
+  mcpDashNodeIdx = nodeIdx;
+  document.getElementById('mcp-dash-title').textContent = `🔧 MCP Tools • ${getNodeDisplayName(node)}`;
+  document.getElementById('mcp-dash-search').value = '';
+  document.getElementById('mcp-modal').classList.add('open');
+  document.getElementById('mcp-dash-search').focus();
+  try {
+    const r = await fetch('/api/mcp/servers');
+    if (r.ok) mcpToolsCatalog = (await r.json()).tools || [];
+  } catch (e) {}
+  renderMcpDashboard();
+}
+
+function closeMcpModal() {
+  mcpDashNodeIdx = null;
+  document.getElementById('mcp-modal').classList.remove('open');
+}
+
+function renderMcpDashboard() {
+  const node = state.nodes[mcpDashNodeIdx];
+  const list = document.getElementById('mcp-dash-list');
+  if (!node || !list) return;
+
+  const selectedSet = new Set(node.mcp_tools || []);
+  let estTok = 0;
+  selectedSet.forEach(u => { const m = getToolMeta(u); estTok += m ? (m.approx_tokens || 40) : 40; });
+  document.getElementById('mcp-dash-budget').textContent = `${selectedSet.size} tool(s) • ~${estTok} tok`;
+
+  const q = (document.getElementById('mcp-dash-search').value || '').trim().toLowerCase();
+  const matches = mcpToolsCatalog.filter(t =>
+    !q || t.nickname.toLowerCase().includes(q) || t.name.toLowerCase().includes(q) || t.server_nickname.toLowerCase().includes(q)
+  );
+
+  if (!matches.length) {
+    list.innerHTML = `<div class="recent-lbl">No MCP tools available. Add or refresh servers in <a href="/settings?tab=mcp" style="color:var(--mcp-accent);">Settings → MCP</a>.</div>`;
+    return;
+  }
+
+  // Sort selected first, then recently used
+  const recentOrder = getRecentMcpTools();
+  matches.sort((a, b) => {
+    const sa = selectedSet.has(a.uid) ? 0 : 1, sb = selectedSet.has(b.uid) ? 0 : 1;
+    if (sa !== sb) return sa - sb;
+    const ra = recentOrder.indexOf(a.uid), rb = recentOrder.indexOf(b.uid);
+    return (ra === -1 ? 999 : ra) - (rb === -1 ? 999 : rb);
+  });
+
+  list.innerHTML = matches.map(t => {
+    const isSel = selectedSet.has(t.uid);
+    const polTag = t.policy === 'auto' ? '⚡ Auto' : '⏸ Ask';
+    return `
+      <div class="pick-row ${isSel ? 'selected' : ''}" data-uid="${escapeHtml(t.uid)}" onclick="toggleNodeMcpTool(this.dataset.uid)">
+        <div style="min-width:0;flex:1;">
+          <div style="font-weight:800;font-size:13px;color:${isSel ? 'var(--mcp-accent)' : 'var(--text)'};">🔧 ${escapeHtml(t.nickname)}</div>
+          <div class="recent-lbl">${escapeHtml(t.server_nickname)} • ${escapeHtml(t.name)} • ${polTag} • ~${t.approx_tokens} tok</div>
+          ${t.description ? `<div style="font-size:11px;color:var(--muted);margin-top:2px;">${escapeHtml(t.description)}</div>` : ''}
+        </div>
+        <div class="mcp-toggle-box" title="${isSel ? 'Click to deselect' : 'Click to select'}">${isSel ? '✓' : '×'}</div>
+      </div>`;
+  }).join('');
+}
+
+async function toggleNodeMcpTool(uid) {
+  const node = state.nodes[mcpDashNodeIdx];
+  if (!node) return;
+  const cur = new Set(node.mcp_tools || []);
+  if (cur.has(uid)) {
+    cur.delete(uid);
+  } else {
+    cur.add(uid);
+    recordRecentMcpTool(uid);
+  }
+  node.mcp_tools = [...cur];
+  renderMcpDashboard();
+  renderRows();
+  await saveState();
+}
+
+// ---------------------------------------------------------------------------
+// Main Node Rows Render
+// ---------------------------------------------------------------------------
+
 function renderRows() {
   const container = document.getElementById('models-container');
+  const recentMcp = getRecentMcpTools();
+
   const modelEntries = (state.nodes || [])
     .map((n, nodeIdx) => ({ n, nodeIdx }))
     .filter(({ n }) => {
       if (n.kind === 'logic') return false;
       if (!configNodeFilter) return true;
-      const hay = [n.nickname, n.clone_label, n.title, n.engine, getNodeBrain(n)]
+      const toolNames = (n.mcp_tools || []).map(getToolLabel).join(' ');
+      const hay = [n.nickname, n.clone_label, n.title, n.engine, getNodeBrain(n), toolNames]
         .filter(Boolean).join(' ').toLowerCase();
       return hay.includes(configNodeFilter);
     });
@@ -294,6 +621,7 @@ function renderRows() {
     const rawQuery = searchQueryByNode[n.id] || '';
     const displayName = getNodeDisplayName(n);
     const defaultLabel = n.is_clone ? (n.clone_label || `Clone #${nodeIdx + 1}`) : 'Base Model';
+    const nodeTools = Array.isArray(n.mcp_tools) ? n.mcp_tools : [];
 
     const slotHtml = (!inSearchMode && assignedBrain)
       ? `<div class="assigned-chip">
@@ -310,26 +638,46 @@ function renderRows() {
            </div>
          </div>`;
 
+    let mcpPreviewHtml = '';
+    if (nodeTools.length) {
+      mcpPreviewHtml = nodeTools.slice(0, 3).map(u => `<div class="mcp-mini-item">🔧 ${escapeHtml(getToolLabel(u))}</div>`).join('');
+      if (nodeTools.length > 3) mcpPreviewHtml += `<div class="recent-lbl">+${nodeTools.length - 3} more connected</div>`;
+    } else {
+      const recValid = recentMcp.filter(u => getToolMeta(u)).slice(0, 2);
+      mcpPreviewHtml = recValid.length
+        ? `<div class="recent-lbl">Recently used:</div>` + recValid.map(u => `<div class="mcp-mini-item recent">★ ${escapeHtml(getToolLabel(u))}</div>`).join('')
+        : `<div class="recent-lbl">No tools attached yet.<br>Click to select MCP tools.</div>`;
+    }
+
     return `
       <div class="model-row">
         <div class="model-box">
-          <div class="model-engine">${escapeHtml(n.engine || '')} • ${escapeHtml(defaultLabel)}</div>
-          <div class="model-name">${escapeHtml(displayName)}</div>
-          ${(n.nickname || n.is_clone) ? `<div class="model-sub" style="color:var(--orange);">${escapeHtml(n.title || '')}</div>` : ''}
-          <div class="model-sub">${escapeHtml(n.sub || 'Ready')}</div>
+          <div>
+            <div class="model-engine">${escapeHtml(n.engine || '')} • ${escapeHtml(defaultLabel)}</div>
+            <div class="model-name">${escapeHtml(displayName)}</div>
+            ${(n.nickname || n.is_clone) ? `<div class="model-sub" style="color:var(--orange);">${escapeHtml(n.title || '')}</div>` : ''}
+            <div class="model-sub">${escapeHtml(n.sub || 'Ready')}</div>
+          </div>
+          <button class="switch-btn" onclick="openSwitchModal(${nodeIdx})">⇄ Switch Model</button>
         </div>
+
         <div class="path-zone">
           <div class="path-strip">
             <span class="path-label">Nickname:</span>
-            <input class="search-inp" style="max-width:240px;padding:5px 9px;font-size:12px;border-color:var(--border);"
+            <input class="search-inp" style="max-width:220px;padding:5px 9px;font-size:12px;border-color:var(--border);"
               value="${escapeHtml(n.nickname || '')}"
               placeholder="Default: ${escapeHtml(defaultLabel)}"
               onkeydown="if(event.key==='Enter'){ this.blur(); }"
               onblur="saveNickname(${nodeIdx}, this.value)">
+            <span class="path-label" style="color:var(--mcp-accent);margin-left:8px;">Max Hops:</span>
+            <input type="number" class="search-inp" style="max-width:64px;padding:5px 8px;font-size:12px;border-color:var(--mcp-border);"
+              value="${Number(n.max_tool_hops) || 5}" min="1" max="15"
+              onkeydown="if(event.key==='Enter'){ this.blur(); }"
+              onblur="saveMaxHops(${nodeIdx}, this.value)">
           </div>
           <div class="path-strip">
             <span class="path-label">Context:</span>
-            <input type="number" class="search-inp" style="max-width:110px;padding:5px 9px;font-size:12px;border-color:var(--border);"
+            <input type="number" class="search-inp" style="max-width:105px;padding:5px 9px;font-size:12px;border-color:var(--border);"
               value="${Number(n.context_limit) || 8192}" min="512" step="512"
               onkeydown="if(event.key==='Enter'){ this.blur(); }"
               onblur="saveContextLimit(${nodeIdx}, this.value)">
@@ -342,6 +690,15 @@ function renderRows() {
             <div class="recent-lbl" style="margin-bottom:8px;">Assigned Brain (.md):</div>
             ${slotHtml}
           </div>
+        </div>
+
+        <div class="mcp-bracket" onclick="openMcpModal(${nodeIdx})" title="Click to select or deselect MCP tools">
+          <div class="mcp-bracket-hdr">
+            <span class="mcp-title">🔧 MCP</span>
+            <span class="mcp-count-box">${nodeTools.length}</span>
+          </div>
+          <div class="mcp-mini-list">${mcpPreviewHtml}</div>
+          <div class="mcp-bracket-foot">Click to edit ↗</div>
         </div>
       </div>`;
   }).join('');

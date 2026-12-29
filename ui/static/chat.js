@@ -11,10 +11,11 @@ let lastChatRunStatus = 'idle';
 let lastFinishedRunId = null;
 let activeLiveSwarmRunId = null;
 let lastLiveRun = null;
+let lastRenderedApprovalId = null;
 
 const WELCOME_HTML = `
   <div class="msg bot">
-    <div class="final-out">Ready. Your prompt will travel wire-by-wire (1 → 2 → 3 → …) through your wired models. Code blocks automatically appear as downloadable files, and chats persist in <b>chats/*.md</b>.</div>
+    <div class="final-out">Ready. Your prompt will travel wire-by-wire (1 → 2 → 3 → …) through your wired models. Code blocks automatically appear as downloadable files, MCP tool calls trace in yellow, and chats persist in <b>chats/*.md</b>.</div>
   </div>`;
 
 const LANG_EXT_MAP = {
@@ -26,6 +27,52 @@ const LANG_EXT_MAP = {
   yaml: 'yaml', yml: 'yml', xml: 'xml', toml: 'toml', ini: 'ini',
   markdown: 'md', md: 'md', txt: 'txt', csv: 'csv', svg: 'svg'
 };
+
+function renderStepLine(ln) {
+  const isTool = String(ln || '').trimStart().startsWith('🔧');
+  return `<div class="step-line ${isTool ? 'tool-trace' : ''}">${escapeHtml(ln)}</div>`;
+}
+
+function renderApprovalBanner(pa) {
+  const el = document.getElementById('approval-banner');
+  if (!el) return;
+  if (!pa || !pa.approval_id) {
+    if (lastRenderedApprovalId !== null) {
+      lastRenderedApprovalId = null;
+      el.classList.remove('open');
+      el.innerHTML = '';
+    }
+    return;
+  }
+  if (lastRenderedApprovalId === pa.approval_id) return;
+  lastRenderedApprovalId = pa.approval_id;
+  const aid = escapeHtml(pa.approval_id);
+  const argsStr = JSON.stringify(pa.arguments || {}, null, 2);
+  el.innerHTML = `
+    <div class="approval-top">
+      <div class="approval-title">⏸ MCP APPROVAL • ${escapeHtml(pa.node_name)} wants to run 🔧 ${escapeHtml(pa.tool_nickname)} <span style="color:var(--muted);font-weight:600;">(${escapeHtml(pa.server_nickname)} / ${escapeHtml(pa.tool_name)})</span></div>
+      <div style="display:flex;gap:6px;align-items:center;">
+        <button class="btn-approve" onclick="respondApproval('${aid}', 'allow', this)">✓ Approve</button>
+        <button class="btn-allow-run" onclick="respondApproval('${aid}', 'allow_run', this)">⚡ Allow This Run</button>
+        <button class="btn-deny" onclick="respondApproval('${aid}', 'deny', this)">✕ Deny</button>
+      </div>
+    </div>
+    <pre class="approval-args">${escapeHtml(argsStr)}</pre>
+  `;
+  el.classList.add('open');
+}
+
+async function respondApproval(approvalId, action, btn) {
+  const banner = document.getElementById('approval-banner');
+  if (banner) banner.querySelectorAll('button').forEach(b => { b.disabled = true; });
+  if (btn) btn.textContent = '...';
+  try {
+    await fetch('/api/runs/approve', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ approval_id: approvalId, action })
+    });
+  } catch (e) {}
+}
 
 function renderHotLoadBtn() {
   const btn = document.getElementById('hotload-toggle-btn');
@@ -128,7 +175,7 @@ function appendSwarmTurn(routeKey, label, model, brain, inputText, outputText = 
 
 function syncLiveSwarmBoard(run) {
   const board = document.getElementById('swarm-board');
-  if (!board) return;
+  if (!board || !run) return;
   if (activeLiveSwarmRunId !== run.run_id) {
     activeLiveSwarmRunId = run.run_id;
     board.innerHTML = '';
@@ -373,7 +420,7 @@ async function loadSession(id) {
       } else {
         lastBotText = m.text || '';
         const stepsHtml = Array.isArray(m.steps_log) && m.steps_log.length
-          ? `<div class="thinking-box"><div class="thinking-hdr"><span>⚡ Pipeline Log</span></div>${m.steps_log.map(ln => `<div class="step-line">${escapeHtml(ln)}</div>`).join('')}</div>`
+          ? `<div class="thinking-box"><div class="thinking-hdr"><span>⚡ Pipeline Log</span></div>${m.steps_log.map(renderStepLine).join('')}</div>`
           : '';
         feed.insertAdjacentHTML('beforeend',
           `<div class="msg bot">${stepsHtml}<div class="final-out">${escapeHtml(lastBotText)}${detectArtifacts(lastBotText, '')}</div></div>`
@@ -685,6 +732,7 @@ async function pollStatus() {
     lastLiveRun = run;
     const isBusy = run.status === 'running';
     setGeneratingState(isBusy);
+    renderApprovalBanner(run.pending_approval);
     updateChatTokenHud((currentChat && currentChat.tokens) || run.turn_tokens || 0, run.speed || 0);
 
     const feed = document.getElementById('chat-feed');
@@ -708,9 +756,10 @@ async function pollStatus() {
           </div>`);
       }
       document.getElementById('live-run-u').textContent = run.prompt || '';
-      document.getElementById('live-run-stat').textContent = run.status_text || 'Running...';
-      document.getElementById('live-run-steps').innerHTML = (run.steps_log || [])
-        .map(ln => `<div class="step-line">${escapeHtml(ln)}</div>`).join('');
+      const statEl = document.getElementById('live-run-stat');
+      statEl.textContent = run.status_text || 'Running...';
+      statEl.style.color = run.pending_approval ? 'var(--mcp-accent)' : 'var(--green)';
+      document.getElementById('live-run-steps').innerHTML = (run.steps_log || []).map(renderStepLine).join('');
       document.getElementById('live-run-out').textContent = run.current_output || '';
       feed.scrollTop = feed.scrollHeight;
       if (swarmMode) syncLiveSwarmBoard(run);

@@ -1,5 +1,5 @@
 """
-ORDIX Paths, Atomic Storage, Settings, Pipeline State, Brains & Layouts
+ORDIX Paths, Atomic Storage, Settings, Pipeline State, Brains & Layouts (v1.3)
 """
 
 from __future__ import annotations
@@ -108,6 +108,25 @@ def default_settings() -> Dict[str, Any]:
         "hot_load": True,
         "theme": "dark",
         "wire_style": "swirly",
+        "mcp_servers": [
+            {
+                "id": "ordix_workspace",
+                "nickname": "USB Workspace",
+                "transport": "builtin_fs",
+                "root_dir": OUTPUTS_DIR,
+                "enabled": True,
+                "tool_nicknames": {
+                    "list_dir": "List Files",
+                    "read_file": "Read File",
+                    "write_file": "Write File",
+                },
+                "tool_policies": {
+                    "list_dir": "auto",
+                    "read_file": "auto",
+                    "write_file": "ask",
+                },
+            }
+        ],
     }
 
 
@@ -171,10 +190,10 @@ def save_settings(cfg: Dict[str, Any]) -> Dict[str, Any]:
 def default_demo_state() -> Dict[str, Any]:
     return {
         "nodes": [
-            {"id": "n1", "title": "Qwen 3.5-4B (Q4_K_M)", "engine": "ORDIX CORE", "sub": "4.2 GB VRAM", "live": True, "x": 60, "y": 115, "brain": "", "nickname": "Orchestrator", "demo": True},
-            {"id": "n2", "title": "Qwen 3.5-4B [Worker A]", "engine": "LORA 20MB", "sub": "Slot 1", "live": True, "x": 340, "y": 45, "brain": "", "nickname": "Worker A", "demo": True},
-            {"id": "n3", "title": "Qwen 3.5-4B [Worker B]", "engine": "LORA 20MB", "sub": "Slot 2", "live": True, "x": 340, "y": 205, "brain": "", "nickname": "Worker B", "demo": True},
-            {"id": "n4", "title": "Qwen 3.5-4B [Verifier]", "engine": "STATE .MD", "sub": "Final Commit", "live": True, "x": 630, "y": 115, "brain": "", "nickname": "Verifier", "demo": True},
+            {"id": "n1", "title": "Qwen 3.5-4B (Q4_K_M)", "engine": "ORDIX CORE", "sub": "4.2 GB VRAM", "live": True, "x": 60, "y": 115, "brain": "", "nickname": "Orchestrator", "mcp_tools": [], "max_tool_hops": 5, "demo": True},
+            {"id": "n2", "title": "Qwen 3.5-4B [Worker A]", "engine": "LORA 20MB", "sub": "Slot 1", "live": True, "x": 340, "y": 45, "brain": "", "nickname": "Worker A", "mcp_tools": [], "max_tool_hops": 5, "demo": True},
+            {"id": "n3", "title": "Qwen 3.5-4B [Worker B]", "engine": "LORA 20MB", "sub": "Slot 2", "live": True, "x": 340, "y": 205, "brain": "", "nickname": "Worker B", "mcp_tools": [], "max_tool_hops": 5, "demo": True},
+            {"id": "n4", "title": "Qwen 3.5-4B [Verifier]", "engine": "STATE .MD", "sub": "Final Commit", "live": True, "x": 630, "y": 115, "brain": "", "nickname": "Verifier", "mcp_tools": [], "max_tool_hops": 5, "demo": True},
         ],
         "edges": [
             {"id": "1", "from": "n1", "to": "n2"},
@@ -194,6 +213,12 @@ def normalize_node_brain(node: Dict[str, Any]) -> None:
         )
         node["brain"] = first_brain
     node.setdefault("nickname", "")
+    if not isinstance(node.get("mcp_tools"), list):
+        node["mcp_tools"] = []
+    try:
+        node["max_tool_hops"] = max(1, min(15, int(node.get("max_tool_hops") or 5)))
+    except Exception:
+        node["max_tool_hops"] = 5
     if "context_limit" in node and node["context_limit"] is not None:
         try:
             node["context_limit"] = max(512, int(node["context_limit"]))
@@ -320,6 +345,8 @@ def merge_discovered_models(discovered: Dict[str, Dict[str, Any]]) -> Dict[str, 
                     "brain": "",
                     "nickname": "",
                     "context_limit": None,
+                    "mcp_tools": [],
+                    "max_tool_hops": 5,
                 })
                 changed = True
 
@@ -343,7 +370,6 @@ def merge_client_state(incoming: Dict[str, Any]) -> Dict[str, Any]:
         if cn.get("demo"):
             merged_nodes.append(cn)
         elif cn.get("kind") == "logic" and nid in srv_by_id:
-            # Preserve server-side logic config (Toll routes, Log prompt/window, persistence)
             sn = dict(srv_by_id[nid])
             for field in ("x", "y", "nickname"):
                 if field in cn:
@@ -353,7 +379,7 @@ def merge_client_state(incoming: Dict[str, Any]) -> Dict[str, Any]:
             merged_nodes.append(cn)
         elif nid in srv_by_id:
             sn = dict(srv_by_id[nid])
-            for field in ("x", "y", "is_clone", "clone_label", "source_id", "brain", "nickname", "context_limit"):
+            for field in ("x", "y", "is_clone", "clone_label", "source_id", "brain", "nickname", "context_limit", "mcp_tools", "max_tool_hops"):
                 if field in cn:
                     sn[field] = cn[field]
             merged_nodes.append(sn)
@@ -368,6 +394,8 @@ def merge_client_state(incoming: Dict[str, Any]) -> Dict[str, Any]:
             base["x"] = cn.get("x", base.get("x", 60) + 260)
             base["y"] = cn.get("y", base.get("y", 60))
             base["context_limit"] = cn.get("context_limit")
+            base["mcp_tools"] = list(cn.get("mcp_tools") or [])
+            base["max_tool_hops"] = int(cn.get("max_tool_hops") or 5)
             base.pop("paths", None)
             merged_nodes.append(base)
         else:
@@ -379,6 +407,82 @@ def merge_client_state(incoming: Dict[str, Any]) -> Dict[str, Any]:
         if e.get("from") in valid_ids and e.get("to") in valid_ids
     ]
     return {"nodes": merged_nodes, "edges": merged_edges}
+
+
+def switch_node_model(node_id: str, target_model: Dict[str, Any]) -> Tuple[bool, Dict[str, Any], str]:
+    """
+    Switches a canvas node to another model on the device:
+      - If target model is already present on canvas -> converts this node into a Clone of it
+      - If target model is not yet on canvas         -> converts this node into a Base Node for it
+    Preserves x, y, brain, nickname, context_limit, mcp_tools, edges, and Toll routes.
+    """
+    if _MEM_STATE is None:
+        load_state()
+    with STATE_LOCK:
+        assert _MEM_STATE is not None
+        st = _MEM_STATE
+        node = next((n for n in st["nodes"] if n["id"] == node_id and n.get("kind") != "logic"), None)
+        if not node:
+            return False, json.loads(json.dumps(st)), "Node not found"
+
+        target_uid = target_model["uid"]
+        old_id = node["id"]
+
+        if (node.get("source_id") or old_id) == target_uid and not node.get("demo"):
+            return True, json.loads(json.dumps(st)), ""
+
+        existing_same = [
+            n for n in st["nodes"]
+            if n["id"] != old_id
+            and not n.get("demo")
+            and n.get("kind") != "logic"
+            and (n.get("source_id") or n["id"]) == target_uid
+        ]
+
+        if existing_same:
+            is_clone = True
+            new_id = f"{target_uid}__clone_{int(time.time() * 1000)}_{uuid.uuid4().hex[:4]}"
+            clone_label = f"Clone #{len(existing_same) + 1}"
+        else:
+            is_clone = False
+            new_id = target_uid
+            clone_label = None
+
+        node["id"] = new_id
+        node["source_id"] = target_uid
+        node["is_clone"] = is_clone
+        if clone_label:
+            node["clone_label"] = clone_label
+        else:
+            node.pop("clone_label", None)
+
+        node["title"] = target_model["mid"]
+        node["model_id"] = target_model.get("model_id", target_model["mid"])
+        node["engine"] = target_model["engine"]
+        node["url"] = target_model["url"]
+        node["kind"] = target_model["kind"]
+        node["live"] = target_model["live"]
+        node["sub"] = target_model["sub"]
+        node.pop("demo", None)
+
+        if old_id != new_id:
+            for e in st.get("edges", []):
+                if e.get("from") == old_id:
+                    e["from"] = new_id
+                if e.get("to") == old_id:
+                    e["to"] = new_id
+            for ln in st.get("nodes", []):
+                if ln.get("kind") == "logic" and ln.get("logic_type") == "toll":
+                    routes = (ln.get("config") or {}).get("routes")
+                    if isinstance(routes, dict):
+                        new_routes = {}
+                        for k, targets in routes.items():
+                            nk = new_id if k == old_id else k
+                            new_routes[nk] = [new_id if t == old_id else t for t in (targets or [])]
+                        ln["config"]["routes"] = new_routes
+
+        write_json_atomic(STATE_FILE, st)
+        return True, json.loads(json.dumps(st)), ""
 
 
 def resolve_logic_nodes(ids: Optional[List[str]]) -> List[Dict[str, Any]]:
@@ -593,6 +697,8 @@ def apply_layout(name: str, probe_fn: Callable[[], Dict[str, Any]]) -> Tuple[boo
         node_copy["brain"] = sn.get("brain") or ""
         node_copy["nickname"] = sn.get("nickname") or ""
         node_copy["context_limit"] = sn.get("context_limit")
+        node_copy["mcp_tools"] = list(sn.get("mcp_tools") or [])
+        node_copy["max_tool_hops"] = int(sn.get("max_tool_hops") or 5)
         node_copy.pop("paths", None)
         used_sources.add(node_copy["source_id"])
         id_map[sn["id"]] = node_copy["id"]
@@ -608,6 +714,8 @@ def apply_layout(name: str, probe_fn: Callable[[], Dict[str, Any]]) -> Tuple[boo
             extra["brain"] = ""
             extra["nickname"] = ""
             extra["context_limit"] = None
+            extra["mcp_tools"] = []
+            extra["max_tool_hops"] = 5
             extra.pop("paths", None)
             restored_nodes.append(extra)
 

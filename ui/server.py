@@ -1,5 +1,5 @@
 """
-ORDIX Thin HTTP Router, Static Asset Server & PyWebView Launcher
+ORDIX Thin HTTP Router, Static Asset Server & PyWebView Launcher (v1.3)
 """
 
 from __future__ import annotations
@@ -21,9 +21,16 @@ from . import logic_engine as le
 from . import model_manager as MM
 from . import paths as P
 from .chat_store import ChatStore
+from .mcp_client import MCPManager
 from .run_manager import RunManager
 
 CHAT_STORE = ChatStore(P.CHATS_DIR, keep_active=15, max_days=7)
+
+MCP_MANAGER = MCPManager(
+    load_settings=P.load_settings,
+    default_workspace=P.OUTPUTS_DIR,
+    local_opener=MM.LOCAL_OPENER,
+)
 
 RUN_MANAGER = RunManager(
     load_state=P.load_state,
@@ -43,6 +50,7 @@ RUN_MANAGER = RunManager(
     unload_model_from_vram=MM.unload_model_from_vram,
     resolve_logic_nodes=P.resolve_logic_nodes,
     save_cursor_updates=P.save_cursor_updates,
+    mcp_manager=MCP_MANAGER,
 )
 
 PAGE_ROUTES = {
@@ -70,7 +78,6 @@ def _load_page_html(route: str) -> str:
     if os.path.isfile(static_path):
         with open(static_path, "r", encoding="utf-8") as f:
             return f.read()
-    # Seamless fallback while migrating from legacy ui/*.py raw strings to ui/static/*.html
     mod = importlib.import_module(f".{mod_name}", package=__package__)
     return getattr(mod, attr_name)
 
@@ -100,6 +107,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self._send_json({"state": P.load_state(), "gpu": MM.CACHED_GPU})
         elif path == "/api/layouts":
             self._send_json({"layouts": P.list_layouts()})
+        elif path == "/api/mcp/servers":
+            refresh = (qs.get("refresh") or ["0"])[0] == "1"
+            self._send_json({"ok": True, **MCP_MANAGER.list_catalog(refresh=refresh)})
+        elif path == "/api/models/available":
+            refresh = (qs.get("refresh") or ["0"])[0] == "1"
+            self._send_json({"ok": True, "models": MM.list_available_models(refresh=refresh)})
         elif path == "/api/models/search":
             q = (qs.get("q") or [""])[0]
             try:
@@ -122,6 +135,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self._send_json({"ok": True, "run": RUN_MANAGER.get_snapshot()})
         elif path == "/api/runs/stream":
             RUN_MANAGER.stream_sse(self)
+        elif path.startswith("/api/"):
+            self._send_json({"ok": False, "error": "Unknown endpoint"}, status=404)
         else:
             self._send_html(_load_page_html("/"))
 
@@ -176,6 +191,23 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
         elif path == "/api/brains":
             self._handle_brains_post(body)
+
+        elif path == "/api/mcp/servers":
+            self._handle_mcp_post(body)
+
+        elif path == "/api/node/switch_model":
+            nid = body.get("node_id", "")
+            target_uid = body.get("target_uid", "")
+            avail = MM.list_available_models(refresh=False)
+            target = next((m for m in avail if m["uid"] == target_uid), None)
+            if not target:
+                avail = MM.list_available_models(refresh=True)
+                target = next((m for m in avail if m["uid"] == target_uid), None)
+            if not target:
+                self._send_json({"ok": False, "error": "Selected model not found on device"}, status=404)
+            else:
+                ok, st, err = P.switch_node_model(nid, target)
+                self._send_json({"ok": ok, "state": st, "error": err})
 
         elif path == "/api/model/toggle":
             err, st = MM.toggle_model_async(body.get("node", {}))
@@ -248,8 +280,83 @@ class Handler(http.server.BaseHTTPRequestHandler):
             RUN_MANAGER.stop()
             self._send_json({"ok": True})
 
+        elif path == "/api/runs/approve":
+            ok = RUN_MANAGER.resolve_approval(body.get("approval_id", ""), body.get("action", "deny"))
+            self._send_json({"ok": ok})
+
         else:
             self._send_json({"ok": False, "error": "Unknown endpoint"}, status=404)
+
+    def _handle_mcp_post(self, body: dict):
+        action = body.get("action", "save")
+        cfg = P.load_settings()
+        servers = list(cfg.get("mcp_servers") or [])
+
+        if action == "save":
+            srv = dict(body.get("server") or {})
+            sid = (srv.get("id") or "").strip()
+            if not sid:
+                base = "".join(
+                    ch if ch.isalnum() or ch in "_-" else "_"
+                    for ch in (srv.get("nickname") or "mcp")
+                ).strip("_").lower() or "mcp"
+                sid = f"{base}_{int(time.time()) % 10000}"
+                srv["id"] = sid
+            srv.setdefault("enabled", True)
+            srv.setdefault("tool_nicknames", {})
+            srv.setdefault("tool_policies", {})
+            idx = next((i for i, s in enumerate(servers) if s.get("id") == sid), -1)
+            if idx >= 0:
+                servers[idx] = {**servers[idx], **srv}
+            else:
+                servers.append(srv)
+            cfg["mcp_servers"] = servers
+            P.save_settings(cfg)
+            MCP_MANAGER.refresh_server(sid)
+            self._send_json({"ok": True, **MCP_MANAGER.list_catalog(refresh=False)})
+
+        elif action == "delete":
+            sid = body.get("id", "")
+            cfg["mcp_servers"] = [s for s in servers if s.get("id") != sid]
+            P.save_settings(cfg)
+            st = P.load_state()
+            prefix = f"{sid}::"
+            changed = False
+            for n in st.get("nodes", []):
+                tools = n.get("mcp_tools") or []
+                filtered = [t for t in tools if not t.startswith(prefix)]
+                if len(filtered) != len(tools):
+                    n["mcp_tools"] = filtered
+                    changed = True
+            if changed:
+                P.save_state(st)
+            self._send_json({"ok": True, **MCP_MANAGER.list_catalog(refresh=False)})
+
+        elif action == "refresh":
+            sid = body.get("id", "")
+            res = MCP_MANAGER.refresh_server(sid) if sid else {"ok": True}
+            self._send_json({
+                "ok": bool(res.get("ok", True)),
+                "error": res.get("error", ""),
+                **MCP_MANAGER.list_catalog(refresh=False),
+            })
+
+        elif action == "tool_meta":
+            sid = body.get("server_id", "")
+            tname = body.get("tool_name", "")
+            for s in servers:
+                if s.get("id") == sid:
+                    if "nickname" in body:
+                        s.setdefault("tool_nicknames", {})[tname] = str(body["nickname"]).strip() or tname
+                    if "policy" in body and body["policy"] in ("auto", "ask", "disabled"):
+                        s.setdefault("tool_policies", {})[tname] = body["policy"]
+                    break
+            cfg["mcp_servers"] = servers
+            P.save_settings(cfg)
+            self._send_json({"ok": True, **MCP_MANAGER.list_catalog(refresh=False)})
+
+        else:
+            self._send_json({"ok": False, "error": "Unknown MCP action"}, status=400)
 
     def _handle_brains_post(self, body: dict):
         action = body.get("action")
@@ -414,15 +521,26 @@ def start_ui():
         threading.excepthook = lambda args: _log_exc(args.exc_type, args.exc_value, args.exc_traceback)
     except Exception:
         pass
-
+    
     P.ensure_central_brain()
     CHAT_STORE.archive_old_chats()
     P.load_settings()
     P.load_state()
     MM.start_background_scanner()
 
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", P.PORT), Handler)
-    server.daemon_threads = True
+    MM._kill_port_owner(P.PORT)
+
+    class _OrdixHTTPServer(http.server.ThreadingHTTPServer):
+        allow_reuse_address = False
+        daemon_threads = True
+        
+        def handle_error(self, request, client_address):
+            exc = sys.exc_info()[1]
+            if isinstance(exc, (ConnectionAbortedError, ConnectionResetError, BrokenPipeError)):
+                return
+            super().handle_error(request, client_address)
+
+    server = _OrdixHTTPServer(("127.0.0.1", P.PORT), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
     webview.create_window(
@@ -435,5 +553,8 @@ def start_ui():
         background_color="#121316",
     )
     webview.start()
+    MCP_MANAGER.close_all()
     MM.stop_managed_llama(clear_orphans=True)
     server.shutdown()
+    server.server_close()
+

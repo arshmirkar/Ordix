@@ -11,6 +11,9 @@
   --green: #3ddc84;
   --logic-accent: #00d4ff;
   --wire-flow: #38bdf8;
+  --mcp-accent: #facc15;
+  --mcp-bg: rgba(250, 204, 21, 0.13);
+  --mcp-border: rgba(250, 204, 21, 0.55);
 }
 
 [data-theme="light"] {
@@ -26,6 +29,9 @@
   --logic-accent: #e11d74;
   --green: #15803d;
   --wire-flow: #2563eb;
+  --mcp-accent: #b45309;
+  --mcp-bg: rgba(217, 119, 6, 0.12);
+  --mcp-border: rgba(180, 83, 9, 0.45);
 }
 
 * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, sans-serif; }

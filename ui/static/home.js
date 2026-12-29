@@ -2,14 +2,18 @@ const escapeHtml = ORDIX.escapeHtml;
 const getNodeBrain = ORDIX.getNodeBrain;
 
 let wireStyle = 'swirly';
-let liveRun = { status: 'idle', node_status: {}, node_outputs: {}, active_edges: [], toll_progress: {} };
+let liveRun = { status: 'idle', node_status: {}, node_outputs: {}, active_edges: [], toll_progress: {}, pending_approval: null };
 let lastVisualRunSig = '';
+let lastRenderedApprovalId = null;
 let lastLoadedHomeChatId = '';
 let lastFinishedRunId = null;
 let isLoadingHomeHistory = false;
 let activeHomeChatId = localStorage.getItem('ordix_active_chat_id') || '';
 
 let state = { nodes: [], edges: [] };
+let mcpToolsByUid = {};
+let activeMcpPopoverNodeId = null;
+
 let draggingNode = null, dragOffX = 0, dragOffY = 0;
 let wiringFrom = null, mousePos = { x: 0, y: 0 };
 let isPanning = false, panStartX = 0, panStartY = 0;
@@ -77,7 +81,7 @@ function centerPipeline(fit = true) {
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   nodes.forEach(n => {
     const el = nodeElMap.get(n.id);
-    const w = el ? el.offsetWidth : 235, h = el ? el.offsetHeight : 140;
+    const w = el ? el.offsetWidth : 242, h = el ? el.offsetHeight : 140;
     const nx = Number(n.x) || 0, ny = Number(n.y) || 0;
     minX = Math.min(minX, nx); minY = Math.min(minY, ny);
     maxX = Math.max(maxX, nx + w); maxY = Math.max(maxY, ny + h);
@@ -214,6 +218,167 @@ function startInlineNicknameEdit(node, el) {
   inp.addEventListener('blur', () => commit(true));
 }
 
+// ---------------------------------------------------------------------------
+// Yellow [MCP | n] Popover (Search Connected Tools + Remove) & Approval Gate
+// ---------------------------------------------------------------------------
+
+async function fetchMcpCatalog() {
+  try {
+    const r = await fetch('/api/mcp/servers');
+    if (!r.ok) return;
+    const d = await r.json();
+    const map = {};
+    (d.tools || []).forEach(t => { map[t.uid] = t; });
+    mcpToolsByUid = map;
+  } catch (e) {}
+}
+
+function getMcpToolLabel(uid) {
+  const meta = mcpToolsByUid[uid];
+  if (meta) return meta.nickname || meta.name;
+  return uid.includes('::') ? uid.split('::', 2)[1] : uid;
+}
+
+function openMcpPopover(e, nodeId) {
+  e.stopPropagation();
+  closeCtxMenu();
+  document.getElementById('nodes-dropdown')?.classList.remove('open');
+
+  activeMcpPopoverNodeId = nodeId;
+  const pop = document.getElementById('mcp-node-popover');
+  const rect = e.currentTarget.getBoundingClientRect();
+  pop.style.left = Math.max(12, Math.min(rect.left, window.innerWidth - 292)) + 'px';
+  const topBelow = rect.bottom + 6;
+  pop.style.top = (topBelow + 260 > window.innerHeight ? Math.max(60, rect.top - 266) : topBelow) + 'px';
+
+  const inp = document.getElementById('mcp-pop-search');
+  inp.value = '';
+  pop.classList.add('open');
+  renderMcpPopover();
+  inp.focus();
+
+  if (!Object.keys(mcpToolsByUid).length) {
+    fetchMcpCatalog().then(() => {
+      if (activeMcpPopoverNodeId === nodeId) renderMcpPopover();
+    });
+  }
+}
+
+function closeMcpPopover() {
+  activeMcpPopoverNodeId = null;
+  document.getElementById('mcp-node-popover')?.classList.remove('open');
+}
+
+function renderMcpPopover() {
+  if (!activeMcpPopoverNodeId) return;
+  const node = state.nodes.find(n => n.id === activeMcpPopoverNodeId);
+  if (!node) { closeMcpPopover(); return; }
+
+  const tools = Array.isArray(node.mcp_tools) ? node.mcp_tools : [];
+  const q = (document.getElementById('mcp-pop-search').value || '').trim().toLowerCase();
+  const titleEl = document.getElementById('mcp-pop-title');
+  const countEl = document.getElementById('mcp-pop-count');
+  const listEl = document.getElementById('mcp-pop-list');
+
+  titleEl.textContent = `🔧 MCP • ${getNodeLabel(node) || node.title || 'Node'}`;
+  countEl.textContent = `${tools.length} connected`;
+
+  if (!tools.length) {
+    listEl.innerHTML = '<div style="font-size:11.5px;color:var(--muted);padding:10px 6px;">No MCP tools connected to this node yet. Add tools in Config.</div>';
+    return;
+  }
+
+  const filtered = tools.filter(uid => {
+    if (!q) return true;
+    const meta = mcpToolsByUid[uid];
+    const hay = [uid, meta?.nickname, meta?.name, meta?.server_nickname].filter(Boolean).join(' ').toLowerCase();
+    return hay.includes(q);
+  });
+
+  if (!filtered.length) {
+    listEl.innerHTML = '<div style="font-size:11.5px;color:var(--muted);padding:8px 6px;">No connected tools match that search.</div>';
+    return;
+  }
+
+  listEl.innerHTML = filtered.map(uid => {
+    const meta = mcpToolsByUid[uid];
+    const label = getMcpToolLabel(uid);
+    const sub = meta ? `${meta.server_nickname} • ${meta.policy === 'auto' ? '⚡ Auto' : '⏸ Ask'}` : uid;
+    return `
+      <div class="mcp-pop-item">
+        <div style="min-width:0;flex:1;">
+          <div style="font-weight:800;color:var(--mcp-accent);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">🔧 ${escapeHtml(label)}</div>
+          <div style="font-size:10px;font-family:Consolas,monospace;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(sub)}</div>
+        </div>
+        <button class="mcp-pop-rm" title="Remove tool from this node" data-nid="${escapeHtml(node.id)}" data-uid="${escapeHtml(uid)}"
+          onclick="removeMcpToolFromNode(this.dataset.nid, this.dataset.uid)">×</button>
+      </div>`;
+  }).join('');
+}
+
+async function removeMcpToolFromNode(nodeId, uid) {
+  const node = state.nodes.find(n => n.id === nodeId);
+  if (!node) return;
+  node.mcp_tools = (node.mcp_tools || []).filter(u => u !== uid);
+  lastRenderSignature = JSON.stringify(state);
+
+  // Update the card's [MCP | n] pill immediately without disturbing the open popover
+  const el = nodeElMap.get(nodeId);
+  if (el) {
+    const pill = el.querySelector('.mcp-pill');
+    const cnt = el.querySelector('.mcp-pill-cnt');
+    if (cnt) cnt.textContent = String(node.mcp_tools.length);
+    if (pill) pill.classList.toggle('empty-mcp', node.mcp_tools.length === 0);
+  }
+  renderMcpPopover();
+  await syncStateToServer();
+}
+
+function renderApprovalBanner(pa) {
+  const el = document.getElementById('approval-banner');
+  if (!el) return;
+  if (!pa || !pa.approval_id) {
+    if (lastRenderedApprovalId !== null) {
+      lastRenderedApprovalId = null;
+      el.classList.remove('open');
+      el.innerHTML = '';
+    }
+    return;
+  }
+  if (lastRenderedApprovalId === pa.approval_id) return;
+  lastRenderedApprovalId = pa.approval_id;
+  const aid = escapeHtml(pa.approval_id);
+  const argsStr = JSON.stringify(pa.arguments || {}, null, 2);
+  el.innerHTML = `
+    <div class="approval-top">
+      <div class="approval-title">⏸ MCP APPROVAL • ${escapeHtml(pa.node_name)} wants to run 🔧 ${escapeHtml(pa.tool_nickname)} <span style="color:var(--muted);font-weight:600;">(${escapeHtml(pa.server_nickname)} / ${escapeHtml(pa.tool_name)})</span></div>
+      <div style="display:flex;gap:6px;align-items:center;">
+        <button class="btn-approve" onclick="respondApproval('${aid}', 'allow', this)">✓ Approve</button>
+        <button class="btn-allow-run" onclick="respondApproval('${aid}', 'allow_run', this)">⚡ Allow This Run</button>
+        <button class="btn-deny" onclick="respondApproval('${aid}', 'deny', this)">✕ Deny</button>
+      </div>
+    </div>
+    <pre class="approval-args">${escapeHtml(argsStr)}</pre>
+  `;
+  el.classList.add('open');
+}
+
+async function respondApproval(approvalId, action, btn) {
+  const banner = document.getElementById('approval-banner');
+  if (banner) banner.querySelectorAll('button').forEach(b => { b.disabled = true; });
+  if (btn) btn.textContent = '...';
+  try {
+    await fetch('/api/runs/approve', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ approval_id: approvalId, action })
+    });
+  } catch (e) {}
+}
+
+// ---------------------------------------------------------------------------
+// Canvas Rendering
+// ---------------------------------------------------------------------------
+
 function applyLiveRunVisuals() {
   const statuses = liveRun.node_status || {};
   const tolls = liveRun.toll_progress || {};
@@ -232,6 +397,7 @@ function applyLiveRunVisuals() {
     if (n.kind !== 'logic') {
       const st = statuses[n.id];
       el.classList.toggle('working', st === 'working');
+      el.classList.toggle('approval-glow', st === 'approval');
       el.classList.toggle('done-glow', st === 'done');
       el.classList.toggle('err-glow', st === 'error');
     }
@@ -330,12 +496,16 @@ function renderNodes() {
     const stepLabel = steps ? '#' + steps.join(', #') : '#-';
     const brainName = getNodeBrain(n);
     const label = getNodeLabel(n);
+    const mcpCount = Array.isArray(n.mcp_tools) ? n.mcp_tools.length : 0;
     const runSt = (liveRun.node_status || {})[n.id];
 
     const el = document.createElement('div');
     el.className = 'node'
       + (isLive ? '' : ' standby')
-      + (runSt === 'working' ? ' working' : (runSt === 'done' ? ' done-glow' : (runSt === 'error' ? ' err-glow' : '')));
+      + (runSt === 'working' ? ' working'
+         : (runSt === 'approval' ? ' approval-glow'
+            : (runSt === 'done' ? ' done-glow'
+               : (runSt === 'error' ? ' err-glow' : ''))));
     el.style.left = n.x + 'px';
     el.style.top = n.y + 'px';
     el.innerHTML = `
@@ -356,6 +526,7 @@ function renderNodes() {
         <button class="nick-edit-btn" title="Set pipeline nickname">${label ? '✎' : '✎ Nickname'}</button>
       </div>
       <div class="work-wave">〰 working...</div>
+      <div class="approval-wave">⏸ Approval needed...</div>
       <div class="node-title">${escapeHtml(n.title || '')}</div>
       <div class="node-sub-row">
         <span class="node-sub ${isLive ? 'is-live' : (isErr ? 'is-err' : '')}">${isLive ? '●' : '○'} ${escapeHtml(n.sub || (isLive ? 'LIVE' : 'STANDBY'))}</span>
@@ -363,8 +534,11 @@ function renderNodes() {
           ? `<button class="pwr-btn">${isLive ? '■ Unload' : '⚡ Load'}</button>` : ''}
       </div>
       <div class="node-paths">
-        <span class="mini-path ${brainName ? '' : 'empty-brain'}" title="Assign .md brain in Config">🧠 ${escapeHtml(brainName || 'ORDIX (default)')}</span>
+        <span class="mini-path ${brainName ? '' : 'empty-brain'}" title="Assign .md brain in Config">🧠 ${escapeHtml(brainName || 'ORDIX')}</span>
         <span class="ctx-pill" title="Per-node context limit (edit in Config)">${escapeHtml(formatCtxShort(n.context_limit))}</span>
+        <button class="mcp-pill ${mcpCount ? '' : 'empty-mcp'}" title="Left-click to inspect or remove connected MCP tools">
+          <span class="mcp-pill-lbl">MCP</span><span class="mcp-pill-cnt">${mcpCount}</span>
+        </button>
       </div>
       <div class="port out" title="Drag wire to another node (or left port for self-loop)"></div>
     `;
@@ -373,6 +547,7 @@ function renderNodes() {
     el.querySelector('.node-del')?.addEventListener('click', e => { e.stopPropagation(); removeNode(n.id); });
     el.querySelector('.nick-edit-btn')?.addEventListener('click', e => { e.stopPropagation(); startInlineNicknameEdit(n, el); });
     el.querySelector('.pwr-btn')?.addEventListener('click', e => { e.stopPropagation(); toggleModel(n.id); });
+    el.querySelector('.mcp-pill')?.addEventListener('click', e => openMcpPopover(e, n.id));
     el.addEventListener('contextmenu', e => { e.preventDefault(); e.stopPropagation(); openNodeOutputModal(n.id); });
     el.addEventListener('mousedown', e => {
       if (e.button !== 0 || e.target.closest('.port, button, .nick-inp')) return;
@@ -508,7 +683,8 @@ async function cloneNode(nodeId) {
     ...src,
     id: `${sourceId}__clone_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
     source_id: sourceId, is_clone: true, clone_label: `Clone #${existingClones + 1}`,
-    nickname: '', brain: '', context_limit: src.context_limit || null,
+    nickname: '', brain: '', mcp_tools: [], max_tool_hops: src.max_tool_hops || 5,
+    context_limit: src.context_limit || null,
     x: (Number(src.x) || 60) + 275, y: (Number(src.y) || 55) + 22
   };
   delete cloned.paths;
@@ -520,6 +696,7 @@ async function cloneNode(nodeId) {
 }
 
 async function removeNode(nodeId) {
+  if (activeMcpPopoverNodeId === nodeId) closeMcpPopover();
   state.nodes = state.nodes.filter(n => n.id !== nodeId);
   state.edges = state.edges.filter(e => e.from !== nodeId && e.to !== nodeId);
   state.edges.forEach((ed, i) => { ed.id = String(i + 1); });
@@ -553,6 +730,7 @@ wrap.addEventListener('mousedown', e => {
   const blocked = e.target.closest && e.target.closest('.node, .canvas-controls, .wire-hit, .wire-path, .wire-label-bg');
   if (e.button === 1 || (e.button === 0 && !blocked)) {
     e.preventDefault();
+    closeMcpPopover();
     isPanning = true;
     panStartX = e.clientX - panX;
     panStartY = e.clientY - panY;
@@ -628,6 +806,7 @@ async function refreshAll(forceRender = false) {
     if (forceRender || sig !== lastRenderSignature) {
       lastRenderSignature = sig;
       renderNodes();
+      if (activeMcpPopoverNodeId) renderMcpPopover();
     }
   } catch (e) {}
 }
@@ -916,6 +1095,7 @@ async function downloadActiveLogicMd(target) {
 
 async function toggleNodesMenu(e) {
   e.stopPropagation();
+  closeMcpPopover();
   const dd = document.getElementById('nodes-dropdown');
   const willOpen = !dd.classList.contains('open');
   dd.classList.toggle('open', willOpen);
@@ -971,6 +1151,7 @@ async function spawnLogicNode(logicType, cloneFromId = null) {
 }
 
 function openLogicContextMenu(e, nodeId) {
+  closeMcpPopover();
   const n = state.nodes.find(x => x.id === nodeId);
   if (!n) return;
   const menu = document.getElementById('node-ctx-menu');
@@ -989,10 +1170,14 @@ function closeCtxMenu() { document.getElementById('node-ctx-menu').classList.rem
 window.addEventListener('click', () => {
   document.getElementById('nodes-dropdown')?.classList.remove('open');
   closeCtxMenu();
+  closeMcpPopover();
+});
+window.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { closeMcpPopover(); closeCtxMenu(); }
 });
 
 // ---------------------------------------------------------------------------
-// Mirrored Chat Drawer & Live SSE Stream (In-Place, No Fetch Flood)
+// Mirrored Chat Drawer & Live SSE Stream
 // ---------------------------------------------------------------------------
 
 async function loadMirroredHistory(force = false) {
@@ -1198,13 +1383,19 @@ async function pollDownloads() {
 // ---------------------------------------------------------------------------
 
 ORDIX.applySavedAppearance().then(s => { wireStyle = s.wire_style || 'swirly'; scheduleWireRender(); });
+fetchMcpCatalog();
+
 ORDIX.connectRunStream(snap => {
   const prevStatus = liveRun.status;
   liveRun = snap;
   const isBusy = liveRun.status === 'running';
-  document.getElementById('home-run-status').textContent = liveRun.status_text || 'READY';
+  const statusEl = document.getElementById('home-run-status');
+  statusEl.textContent = liveRun.status_text || 'READY';
+  statusEl.style.color = liveRun.pending_approval ? 'var(--mcp-accent)' : 'var(--orange)';
   document.getElementById('home-stop-btn').style.display = isBusy ? 'inline-block' : 'none';
   document.getElementById('run-btn').disabled = isBusy;
+
+  renderApprovalBanner(liveRun.pending_approval);
 
   const visSig = JSON.stringify([liveRun.node_status, liveRun.active_edges, liveRun.toll_progress]);
   if (visSig !== lastVisualRunSig && !draggingNode && !wiringFrom) {
